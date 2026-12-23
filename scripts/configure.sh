@@ -242,13 +242,6 @@ animation:
   tstorm_lightning_chance: 0.015
   tstorm_lightning_duration: 2
 
-alert:
-  scroll_speed: 1
-  scroll_gap: 8
-  flash: false
-  flash_period: 10
-  fill_region: true
-
 sensors:
   veml7700_enabled: $VEML_ENABLED
   ld2410_enabled: $LD2410_ENABLED

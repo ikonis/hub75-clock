@@ -457,9 +457,9 @@ Brightness can be controlled from the auto-discovered HA number entity or by pub
 
 ---
 
-## Tornado Warning Alert
+## Weather Warnings
 
-When a Tornado Warning is issued, the banner strip shows a red scrolling overlay. Time and animations stay below. Auto-clears on expiration.
+While a warning is active, a scrolling banner replaces the top row: white on red for a tornado warning (any message starting with `TORNADO`), black on amber for anything else. The time and animations stay below. It goes away when it is cleared or when `expires` passes. `expires` needs a UTC offset; without it the banner stays until cleared.
 
 ### NWS Alerts setup (HACS)
 
@@ -475,7 +475,7 @@ To manually test the alert:
 ```bash
 mosquitto_pub -h <broker> -u <user> -P <pass> \
   -t clock/alert \
-  -m '{"message":"TEST - County - until 11:59 PM"}'
+  -m '{"message":"TEST - County","expires":"2026-04-25T16:45:00-05:00"}'
 ```
 
 Clear it:

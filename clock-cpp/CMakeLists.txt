@@ -40,6 +40,7 @@ add_executable(hub75_clock
     src/Serial.cpp
     src/WeatherAnimator.cpp
     src/ThemeLoader.cpp
+    src/Alert.cpp
     src/TopRow.cpp
     src/CameoManager.cpp
     ${ANIM_SOURCES}

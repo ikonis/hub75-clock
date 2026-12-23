@@ -112,16 +112,6 @@ animation:
   tstorm_lightning_duration: 2
 
 # -----------------------------------------------------------------------------
-# Alert overlay - scrolling text that appears over the clock face
-# -----------------------------------------------------------------------------
-alert:
-  scroll_speed: 1
-  scroll_gap:   8
-  flash:        false
-  flash_period: 10
-  fill_region:  true
-
-# -----------------------------------------------------------------------------
 # Sensors
 # Set *_enabled: false for any sensor you have not installed.
 # -----------------------------------------------------------------------------

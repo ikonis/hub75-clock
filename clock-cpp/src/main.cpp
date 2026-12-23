@@ -1,5 +1,6 @@
 #include "WeatherAnimator.h"
 #include "Theme.h"
+#include "Alert.h"
 #include "TopRow.h"
 #include "Sensors.h"
 
@@ -176,13 +177,6 @@ static json defaults() {
             {"tstorm_lightning_chance",    0.015},
             {"tstorm_lightning_duration",  2},
         }},
-        {"alert", {
-            {"scroll_speed", 1},
-            {"scroll_gap",   8},
-            {"flash",        false},
-            {"flash_period", 10},
-            {"fill_region",  true},
-        }},
         {"sensors", {
             {"lux_interval",      10.0},
             {"pir_poll_interval",  0.1},
@@ -314,7 +308,7 @@ struct ClockState {
     std::time_t tempSentAt    = 0;
     bool        mqttConnected = false;
     std::string bucket        = "Day";
-    std::string alertMessage;
+    Alert       alert;
 };
 
 // ── Color helpers ─────────────────────────────────────────────────────────────
@@ -344,6 +338,12 @@ static rgb_matrix::Color resolveTextColor(
         return rgb_matrix::Color(c[0], c[1], c[2]);
     }
     return rgb_matrix::Color(200, 200, 200);
+}
+
+// Seconds on a clock that never jumps, for animations.
+static double steadySeconds() {
+    return std::chrono::duration<double>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 // ── Condition display text ────────────────────────────────────────────────────
@@ -396,6 +396,17 @@ static void drawBanner(
     int regionH  = BANNER_BOTTOM - BANNER_TOP + 1;
     int baseline = BANNER_TOP + (regionH - FONT_H) / 2 + FONT_H - 1;
 
+    // First, so a warning stays up even if the connection drops while it is active.
+    if (state.alert.active(std::time(nullptr))) {
+        // Tornado warnings use the configured colours (white on red), anything else black on amber.
+        const bool tornado = state.alert.message.rfind("TORNADO", 0) == 0;
+        drawAlert(canvas, font, FONT_W, baseline, state.alert,
+                  tornado ? resolveTextColor("alert_text", animator, cfg) : rgb_matrix::Color(0, 0, 0),
+                  tornado ? resolveTextColor("alert_bg", animator, cfg) : rgb_matrix::Color(255, 170, 0),
+                  steadySeconds());
+        return;
+    }
+
     if (!state.mqttConnected) {
         const char* msg = "Connecting...";
         int x = std::max(0, (PANEL_W - int(std::strlen(msg)) * FONT_W) / 2);
@@ -418,9 +429,7 @@ static void drawBanner(
     row.conditionColor   = resolveTextColor("condition", animator, cfg);
     row.temperatureColor = rgb_matrix::Color(0, 255, 0);
 
-    const double seconds = std::chrono::duration<double>(
-        std::chrono::steady_clock::now().time_since_epoch()).count();
-    drawTopRow(canvas, font, FONT_W, baseline, row, seconds);
+    drawTopRow(canvas, font, FONT_W, baseline, row, steadySeconds());
 }
 
 // ── Time draw ─────────────────────────────────────────────────────────────────
@@ -870,10 +879,17 @@ static void mqttOnMessage(mosquitto* mosq, void* obj,
     // ── alert ─────────────────────────────────────────────────────────────
     } else if (topic == topics.value("alert", "")) {
         if (!payload.is_object()) return;
-        if (payload.value("clear", false) || !payload.contains("message")) {
-            ctx->clockState->alertMessage.clear();
+        if (payload.value("clear", json(false)) == json(true) || !payload.contains("message")) {
+            ctx->clockState->alert = Alert{};
         } else {
-            ctx->clockState->alertMessage = payload.value("message", "");
+            Alert alert;
+            if (payload["message"].is_string()) alert.message = payload["message"].get<std::string>();
+            if (payload.contains("expires") && payload["expires"].is_string())
+                alert.expires = parseExpiry(payload["expires"].get<std::string>());
+            // Home Assistant repeats active warnings; keep the scroll going when it does.
+            const Alert& current = ctx->clockState->alert;
+            alert.startedAt = current.message == alert.message ? current.startedAt : steadySeconds();
+            ctx->clockState->alert = alert;
         }
 
     // ── engineering_mode ──────────────────────────────────────────────────
