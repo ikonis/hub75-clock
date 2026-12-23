@@ -61,7 +61,7 @@ void drawTemperature(rgb_matrix::Canvas* canvas, const rgb_matrix::Font& font, i
 
     rgb_matrix::DrawText(canvas, font, x, baseline, row.temperatureColor, text.c_str());
     if (row.trend != 0)
-        drawArrow(canvas, x + textW + 2, baseline - 4, row.trend > 0, row.temperatureColor, arrowFor);
+        drawArrow(canvas, x + textW + 2, baseline - 5, row.trend > 0, row.temperatureColor, arrowFor);
 }
 
 }  // namespace
