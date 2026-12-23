@@ -92,7 +92,8 @@ void drawTopRow(rgb_matrix::Canvas* target, const rgb_matrix::Font& font, int fo
         return static_cast<int>(std::lround(p * p * (3.0 - 2.0 * p) * ROLL_ROWS));
     };
 
-    // condition holds, temperature rolls in, temperature holds, condition rolls in
+    // The temperature sits below the condition on one strip: the strip slides up to show
+    // it, holds, then slides back down.
     double t = std::fmod(seconds, 2.0 * (HOLD_S + ROLL_S));
     if (t < HOLD_S) {
         condition(0);
@@ -103,7 +104,7 @@ void drawTopRow(rgb_matrix::Canvas* target, const rgb_matrix::Font& font, int fo
         temperature(0, t);
     } else {
         t -= HOLD_S;
-        temperature(-rolled(t), HOLD_S);
-        condition(ROLL_ROWS - rolled(t));
+        temperature(rolled(t), HOLD_S);
+        condition(rolled(t) - ROLL_ROWS);
     }
 }
