@@ -1,11 +1,7 @@
-# Text files
-*.sh text eol=lf
-*.py text eol=lf
-*.yaml text eol=lf
-*.md text eol=lf
-*.json text eol=lf
-Makefile text eol=lf
+# Every text file is stored and checked out with LF endings.
+* text=auto eol=lf
 
 # Binary files
 *.stl binary
 *.step binary
+*.3mf binary
