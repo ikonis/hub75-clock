@@ -91,7 +91,7 @@ static void ensureAnimationSettingsDefaults(const std::string& path) {
     }
 }
 
-// ── Defaults (mirror Python DEFAULTS dict) ────────────────────────────────────
+// ── Defaults ───────────────────────────────────────────────────────────────────
 
 static json defaults() {
     return {
@@ -124,13 +124,6 @@ static json defaults() {
             {"ha_discovery_name",  "HUB75 Clock"},
             {"ha_discovery_area",  ""},
         }},
-        {"theme_builder", {
-            {"mode", "off"},
-            {"service_name", "hub75-theme-builder"},
-            {"host", "0.0.0.0"},
-            {"port", 8765},
-            {"url", ""},
-        }},
         {"ld2410_tuner", {
             {"mode", "off"},
             {"service_name", "hub75-ld2410-tuner"},
@@ -147,7 +140,7 @@ static json defaults() {
             {"brightness",          60},
         }},
         {"fonts", {
-            {"fonts_dir",   "/home/pi/rpi-rgb-led-matrix/fonts"},
+            {"fonts_dir",   "/opt/hub75-clock/fonts"},
             {"banner_name", "4x6.bdf"},
             {"banner_w",    4},
             {"banner_h",    6},
@@ -207,7 +200,6 @@ static json defaults() {
             {"default_theme", "Day"},
         }},
         {"animations", {
-            {"animations_dir", "/etc/hub75-clock/animations"},
             {"sprites_dir", "/etc/hub75-clock/sprites"},
             {"sprite_animations_dir", "/etc/hub75-clock/sprite-animations"},
             {"settings_path", "/etc/hub75-clock/animations.yaml"},
@@ -503,56 +495,6 @@ struct MqttCtx {
     LD2410Sensor*    ld2410 = nullptr;
 };
 
-static std::string themeBuilderStateTopic(const json& cfg) {
-    std::string cid = cfg["mqtt"].value("client_id", "hub75_clock");
-    return cid + "/theme_builder/state";
-}
-
-static std::string themeBuilderUrlTopic(const json& cfg) {
-    std::string cid = cfg["mqtt"].value("client_id", "hub75_clock");
-    return cid + "/theme_builder/url";
-}
-
-static std::string themeBuilderUrl(const json& cfg) {
-    const auto& tb = cfg["theme_builder"];
-    std::string configured = tb.value("url", "");
-    if (!configured.empty()) return configured;
-    std::string cid = cfg["mqtt"].value("client_id", "hub75_clock");
-    int port = tb.value("port", 8765);
-    return "http://" + cid + ".local:" + std::to_string(port) + "/";
-}
-
-static bool themeBuilderActive(const json& cfg) {
-    std::string service = cfg["theme_builder"].value("service_name", "hub75-theme-builder");
-    std::string cmd = "systemctl is-active --quiet " + service;
-    return std::system(cmd.c_str()) == 0;
-}
-
-static void publishThemeBuilderState(mosquitto* mosq, const json& cfg) {
-    if (cfg["theme_builder"].value("mode", "off") == "off") return;
-    std::string state = themeBuilderActive(cfg) ? "on" : "off";
-    std::string stateTopic = themeBuilderStateTopic(cfg);
-    std::string urlTopic = themeBuilderUrlTopic(cfg);
-    std::string url = themeBuilderUrl(cfg);
-    mosquitto_publish(mosq, nullptr, stateTopic.c_str(), int(state.size()), state.c_str(), 0, 1);
-    mosquitto_publish(mosq, nullptr, urlTopic.c_str(), int(url.size()), url.c_str(), 0, 1);
-}
-
-static void setThemeBuilderService(mosquitto* mosq, const json& cfg, bool enable) {
-    if (cfg["theme_builder"].value("mode", "off") == "off") return;
-    std::string service = cfg["theme_builder"].value("service_name", "hub75-theme-builder");
-    std::string cmd = std::string("systemctl ") + (enable ? "start " : "stop ") + service;
-    std::system(cmd.c_str());
-    publishThemeBuilderState(mosq, cfg);
-}
-
-static void ensureThemeBuilderStartupState(const json& cfg) {
-    if (cfg["theme_builder"].value("mode", "off") != "ha") return;
-    std::string service = cfg["theme_builder"].value("service_name", "hub75-theme-builder");
-    std::string cmd = "systemctl stop " + service + " >/dev/null 2>&1";
-    std::system(cmd.c_str());
-}
-
 static std::string ld2410TunerStateTopic(const json& cfg) {
     std::string cid = cfg["mqtt"].value("client_id", "hub75_clock");
     return cid + "/ld2410_tuner/state";
@@ -719,25 +661,6 @@ static void publishHomeAssistantDiscovery(mosquitto* mosq, const json& cfg,
         clearDiscovery(prefix + "/switch/" + cid + "_engineering_mode/config");
     }
 
-    if (cfg["theme_builder"].value("mode", "off") == "ha") {
-        json sw = base("Theme Builder", cid + "_theme_builder");
-        sw["command_topic"] = topics.value("config", cid + "/config");
-        sw["payload_on"] = "{\"theme_builder\": true}";
-        sw["payload_off"] = "{\"theme_builder\": false}";
-        sw["state_topic"] = themeBuilderStateTopic(cfg);
-        sw["state_on"] = "on";
-        sw["state_off"] = "off";
-        sw["entity_category"] = "config";
-        sw["icon"] = "mdi:palette-outline";
-        pub(prefix + "/switch/" + cid + "_theme_builder/config", sw);
-
-        json sensor = base("Theme Builder URL", cid + "_theme_builder_url");
-        sensor["state_topic"] = themeBuilderUrlTopic(cfg);
-        sensor["entity_category"] = "diagnostic";
-        sensor["icon"] = "mdi:web";
-        pub(prefix + "/sensor/" + cid + "_theme_builder_url/config", sensor);
-    }
-
     for (const auto& entry : std::vector<std::pair<std::string, std::string>>{
              {"sensor", cid + "_move_energy"},
              {"sensor", cid + "_still_energy"},
@@ -747,6 +670,8 @@ static void publishHomeAssistantDiscovery(mosquitto* mosq, const json& cfg,
              {"sensor", cid + "_update_info"},
              {"button", cid + "_update_check"},
              {"button", cid + "_update_install"},
+             {"switch", cid + "_theme_builder"},
+             {"sensor", cid + "_theme_builder_url"},
          }) {
         clearDiscovery(prefix + "/" + entry.first + "/" + entry.second + "/config");
     }
@@ -819,7 +744,6 @@ static void mqttOnConnect(mosquitto* mosq, void* obj, int rc) {
             topics.value("engineering_mode", cid + "/engineering_mode") + "/state";
         pub(emStateTopic, ctx->ld2410->engineeringMode() ? "on" : "off", true);
     }
-    publishThemeBuilderState(mosq, *ctx->cfg);
     publishLd2410TunerState(mosq, *ctx->cfg);
     publishHomeAssistantDiscovery(mosq, *ctx->cfg, themeNames);
 
@@ -913,14 +837,6 @@ static void mqttOnMessage(mosquitto* mosq, void* obj,
                 mosquitto_publish(mosq, nullptr, emStateT.c_str(),
                                   static_cast<int>(std::strlen(s)), s, 0, 1);
             }
-            if (payload.contains("theme_builder")) {
-                if (msg->retain) {
-                    std::cout << "[theme_builder] ignored retained command\n";
-                    publishThemeBuilderState(mosq, *ctx->cfg);
-                } else {
-                    setThemeBuilderService(mosq, *ctx->cfg, payload["theme_builder"].get<bool>());
-                }
-            }
             if (payload.contains("ld2410_tuner")) {
                 if (msg->retain) {
                     std::cout << "[ld2410_tuner] ignored retained command\n";
@@ -1010,7 +926,7 @@ int main(int argc, char* argv[]) {
     }
 
     // ── Font loading ──────────────────────────────────────────────────────
-    std::string fontsDir   = cfg["fonts"].value("fonts_dir",   "/home/pi/rpi-rgb-led-matrix/fonts");
+    std::string fontsDir   = cfg["fonts"].value("fonts_dir",   "/opt/hub75-clock/fonts");
     std::string bannerPath = fontsDir + "/" + cfg["fonts"].value("banner_name", "4x6.bdf");
     std::string timePath   = fontsDir + "/" + cfg["fonts"].value("time_name",   "spleen-12x24.bdf");
 
@@ -1026,7 +942,6 @@ int main(int argc, char* argv[]) {
 
     // ── Weather animator ──────────────────────────────────────────────────
     WeatherAnimator animator(matrix->width(), matrix->height(), cfg, matrix);
-    ensureThemeBuilderStartupState(cfg);
     ensureLd2410TunerStartupState(cfg);
 
     std::string defaultTheme = cfg["themes"].value("default_theme", "Day");
@@ -1171,6 +1086,8 @@ int main(int argc, char* argv[]) {
 
     matrix->Clear();
     mosquitto_publish(mosq, nullptr, availabilityTopic.c_str(), 7, "offline", 0, true);
+    // loop_stop(false) waits for the network thread, which only ends after a disconnect.
+    mosquitto_disconnect(mosq);
     mosquitto_loop_stop(mosq, false);
     mosquitto_destroy(mosq);
     mosquitto_lib_cleanup();
