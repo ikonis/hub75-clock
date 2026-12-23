@@ -1,5 +1,6 @@
 #include "WeatherAnimator.h"
 #include "Theme.h"
+#include "TopRow.h"
 #include "Sensors.h"
 
 #include <led-matrix.h>
@@ -22,10 +23,12 @@
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
 #include <chrono>
+#include <cmath>
 #include <unordered_map>
 #include <vector>
 
@@ -306,6 +309,9 @@ struct ClockState {
     std::string lowTemp       = "--";
     std::string highTemp      = "--";
     std::string condition     = "CLEAR";
+    std::optional<int> outdoorTemp;      // empty when Home Assistant has no reading
+    int         tempTrend     = 0;       // 1 rising, -1 falling, 0 steady or unknown
+    std::time_t tempSentAt    = 0;
     bool        mqttConnected = false;
     std::string bucket        = "Day";
     std::string alertMessage;
@@ -354,7 +360,7 @@ static std::string displayCondition(const std::string& cond) {
         {"SLEET",            "SLEET"},
         {"TSTORM",           "TSTORM"},
         {"ICE",              "ICE"},
-        {"BLIZZARD",         "BLIZZARD"},
+        {"BLIZZARD",         "BLIZZRD"},
         {"HURRICANE",        "HURRCN"},
         {"TROPICAL_STORM",   "T-STORM"},
         {"FLOOD",            "FLOOD"},
@@ -365,7 +371,8 @@ static std::string displayCondition(const std::string& cond) {
         {"WINDY",            "WINDY"},
     };
     auto it = MAP.find(cond);
-    return (it != MAP.end()) ? it->second : cond;
+    // Seven letters is the most that clears a 4-character low and high.
+    return (it != MAP.end()) ? it->second : cond.substr(0, 7);
 }
 
 // ── Banner draw ───────────────────────────────────────────────────────────────
@@ -396,25 +403,24 @@ static void drawBanner(
         return;
     }
 
-    // Degree sign: U+00B0 encoded as Latin-1 0xB0 — BDF fonts use codepoint directly.
-    std::string lowText  = state.lowTemp  + "\xC2\xB0";
-    std::string highText = state.highTemp + "\xC2\xB0";
-    std::string condText = displayCondition(state.condition);
+    TopRow row;
+    row.low       = state.lowTemp;
+    row.high      = state.highTemp;
+    row.condition = displayCondition(state.condition);
+    // Home Assistant sends the weather every 15 minutes, so older than this means it stopped.
+    constexpr std::time_t TEMP_STALE_S = 45 * 60;
+    if (state.outdoorTemp && std::time(nullptr) - state.tempSentAt <= TEMP_STALE_S) {
+        row.temperature = state.outdoorTemp;
+        row.trend       = state.tempTrend;
+    }
+    row.lowColor         = resolveTextColor("low_temp",  animator, cfg);
+    row.highColor        = resolveTextColor("high_temp", animator, cfg);
+    row.conditionColor   = resolveTextColor("condition", animator, cfg);
+    row.temperatureColor = rgb_matrix::Color(0, 255, 0);
 
-    auto colLow  = resolveTextColor("low_temp",  animator, cfg);
-    auto colHigh = resolveTextColor("high_temp", animator, cfg);
-    auto colCond = resolveTextColor("condition", animator, cfg);
-
-    // Low temp: left-aligned at x=1.
-    rgb_matrix::DrawText(canvas, font, 1, baseline, colLow, lowText.c_str());
-
-    // High temp: right-aligned.
-    int highX = PANEL_W - (int(highText.size()) - 1) * FONT_W;
-    rgb_matrix::DrawText(canvas, font, highX, baseline, colHigh, highText.c_str());
-
-    // Condition: centered.
-    int condX = std::max(0, (PANEL_W - int(condText.size()) * FONT_W) / 2);
-    rgb_matrix::DrawText(canvas, font, condX, baseline, colCond, condText.c_str());
+    const double seconds = std::chrono::duration<double>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    drawTopRow(canvas, font, FONT_W, baseline, row, seconds);
 }
 
 // ── Time draw ─────────────────────────────────────────────────────────────────
@@ -781,6 +787,20 @@ static void mqttOnMessage(mosquitto* mosq, void* obj,
             if (payload.contains("high_temp"))
                 ctx->clockState->highTemp =
                     std::to_string(static_cast<int>(payload["high_temp"].get<double>()));
+            // null means no source has a reading. Without the key, nothing changes.
+            if (payload.contains("outdoor_temp")) {
+                const auto& temp = payload["outdoor_temp"];
+                if (temp.is_number())
+                    ctx->clockState->outdoorTemp = static_cast<int>(std::lround(temp.get<double>()));
+                else
+                    ctx->clockState->outdoorTemp.reset();
+                const std::string trend = payload.contains("temp_trend") && payload["temp_trend"].is_string()
+                    ? payload["temp_trend"].get<std::string>() : "";
+                ctx->clockState->tempTrend = trend == "up" ? 1 : trend == "down" ? -1 : 0;
+                // "sent" matters for the retained message, which can be old when it arrives.
+                ctx->clockState->tempSentAt = payload.contains("sent") && payload["sent"].is_number()
+                    ? static_cast<std::time_t>(payload["sent"].get<double>()) : std::time(nullptr);
+            }
             if (payload.contains("condition")) {
                 std::string c = payload["condition"].get<std::string>();
                 for (auto& ch : c)
