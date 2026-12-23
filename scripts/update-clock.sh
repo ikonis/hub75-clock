@@ -4,6 +4,9 @@
 # This only ever pulls. It never commits or pushes, and needs no GitHub login.
 # Per-clock settings (/etc/hub75-clock/*.yaml) are never touched.
 # If the new build does not stay up, the previous one is put back.
+#
+# Building on a Pi Zero is very slow. To install a binary built elsewhere:
+#   PREBUILT=/path/to/hub75_clock bash scripts/update-clock.sh
 
 set -euo pipefail
 
@@ -11,7 +14,9 @@ CLOCK_DIR="${CLOCK_DIR:-/opt/hub75-clock}"
 CONFIG_DIR="${CONFIG_DIR:-/etc/hub75-clock}"
 SERVICE="${SERVICE:-hub75-clock}"
 BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/hub75-clock}"
+PREBUILT="${PREBUILT:-}"
 REPO_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+BINARY="${PREBUILT:-$REPO_DIR/clock-cpp/build/hub75_clock}"
 
 say()  { echo "[update] $*"; }
 fail() { echo "[update] ERROR: $*" >&2; exit 1; }
@@ -34,6 +39,11 @@ pull_code() {
 }
 
 build() {
+    if [ -n "$PREBUILT" ]; then
+        [ -f "$PREBUILT" ] || fail "no such file: $PREBUILT"
+        say "using $PREBUILT"
+        return 0
+    fi
     say "building..."
     cmake -S "$REPO_DIR/clock-cpp" -B "$REPO_DIR/clock-cpp/build"
     cmake --build "$REPO_DIR/clock-cpp/build"
@@ -79,7 +89,7 @@ restore_files() {
 
 swap_binary() {
     local backup="$1"
-    sudo install -m 0755 "$REPO_DIR/clock-cpp/build/hub75_clock" "$CLOCK_DIR/hub75_clock.new"
+    sudo install -m 0755 "$BINARY" "$CLOCK_DIR/hub75_clock.new"
     if [ -f "$CLOCK_DIR/hub75_clock" ]; then
         sudo cp -p "$CLOCK_DIR/hub75_clock" "$CLOCK_DIR/hub75_clock.previous"
     fi
@@ -110,6 +120,7 @@ main() {
     if [ "${1:-}" != --after-pull ]; then
         pull_code
         # Carry on with the version of this script that was just pulled.
+        export PREBUILT
         exec bash "$REPO_DIR/scripts/update-clock.sh" --after-pull
     fi
     local backup
