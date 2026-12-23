@@ -1,0 +1,22 @@
+{
+  "name": "Christmas - Late Evening",
+  "description": "Snow, sleigh, tree and rooftops (late evening sky)",
+  "background_type": "solid",
+  "background_color": "#05000F",
+  "colors": {
+    "time": "#F0F0F0",
+    "low_temp": "#00CCFF",
+    "high_temp": "#FF8C00",
+    "condition": "#909090"
+  },
+  "sun_enabled": false,
+  "moon_enabled": false,
+  "precipitation": "none",
+  "cameos": [
+    {
+      "name": "sprite",
+      "animation": "xmas_scene",
+      "chance_per_minute": 100000
+    }
+  ]
+}

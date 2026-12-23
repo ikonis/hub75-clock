@@ -1,0 +1,25 @@
+{
+  "name": "Christmas - Early Morning",
+  "description": "Snow, sleigh, tree and rooftops (early morning sky)",
+  "background_type": "gradient",
+  "background_split": 0.5,
+  "background_top": "#0F0019",
+  "background_bottom": "#3C1400",
+  "background_gradient_direction": "sunrise",
+  "colors": {
+    "time": "#F0F0F0",
+    "low_temp": "#00CCFF",
+    "high_temp": "#FF8C00",
+    "condition": "#909090"
+  },
+  "sun_enabled": false,
+  "moon_enabled": false,
+  "precipitation": "none",
+  "cameos": [
+    {
+      "name": "sprite",
+      "animation": "xmas_scene",
+      "chance_per_minute": 100000
+    }
+  ]
+}
