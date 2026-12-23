@@ -469,7 +469,7 @@ While a warning is active, a scrolling banner replaces the top row: white on red
 4. Settings → Devices & Services → Add Integration → NWS Alerts
 5. Configure with your GPS coordinates or county code
 
-Only Tornado Warnings trigger the clock alert by default.
+Tornado Warnings (white on red) and Severe Thunderstorm Warnings (black on amber) scroll across the top row until they expire.
 
 To manually test the alert:
 ```bash
