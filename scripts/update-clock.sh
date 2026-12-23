@@ -7,6 +7,8 @@
 #
 # Building on a Pi Zero is very slow. To install a binary built elsewhere:
 #   PREBUILT=/path/to/hub75_clock bash scripts/update-clock.sh
+# It needs a checksum beside it, made on the build machine with:
+#   sha256sum hub75_clock > hub75_clock.sha256
 
 set -euo pipefail
 
@@ -41,6 +43,8 @@ pull_code() {
 build() {
     if [ -n "$PREBUILT" ]; then
         [ -f "$PREBUILT" ] || fail "no such file: $PREBUILT"
+        (cd "$(dirname "$PREBUILT")" && sha256sum --check --status "$(basename "$PREBUILT").sha256") \
+            || fail "$PREBUILT does not match its .sha256 file. Copy it again."
         say "using $PREBUILT"
         return 0
     fi
