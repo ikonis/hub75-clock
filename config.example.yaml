@@ -6,7 +6,7 @@
 # your live settings.
 #
 # The live config at /etc/hub75-clock/config.yaml is gitignored.
-# Update workflow: git pull && make restart
+# make update never touches it.
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -62,27 +62,26 @@ panel:
   # Pi 5 is not currently supported.
   gpio_slowdown: 2
 
+  led_rgb_sequence: RBG   # change if colours look swapped
   pwm_bits: 11
   pwm_lsb_nanoseconds: 130
   brightness: 60      # 1-100, live-overridable via MQTT
 
 # -----------------------------------------------------------------------------
-# Fonts - path to BDF fonts bundled with rpi-rgb-led-matrix
-# See README for full font list and how to install extras (Spleen etc).
-# IMPORTANT: update *_w and *_h to match the font file you choose.
+# Fonts - installed from the repo's fonts/ folder.
+# Update *_w and *_h to match if you choose another font.
 # -----------------------------------------------------------------------------
 fonts:
-  banner_path: /home/YOUR_USERNAME/hub75-fonts/5x7.bdf
-  banner_w: 5
-  banner_h: 7
-
-  time_path: /home/YOUR_USERNAME/hub75-fonts/10x20.bdf
-  time_w: 10
-  time_h: 20
-
-  alert_path: /home/YOUR_USERNAME/hub75-fonts/5x7.bdf
-  alert_w: 5
-  alert_h: 7
+  fonts_dir: /opt/hub75-clock/fonts
+  banner_name: 4x6.bdf
+  banner_w: 4
+  banner_h: 6
+  time_name: spleen-12x24.bdf
+  time_w: 12
+  time_h: 24
+  alert_name: 4x6.bdf
+  alert_w: 4
+  alert_h: 6
 
 # -----------------------------------------------------------------------------
 # Colors are runtime fallbacks only. Theme JSON colors override these.
@@ -157,13 +156,12 @@ themes:
 
 # -----------------------------------------------------------------------------
 # Animations and sprites
-# Python animations are loaded from animations_dir. The generic "sprite" cameo
+# The generic "sprite" cameo
 # loads JSON sprites from sprites_dir and timeline/movement JSON from
 # sprite_animations_dir. Speed settings live outside config.yaml so local tuning
 # survives updates.
 # -----------------------------------------------------------------------------
 animations:
-  animations_dir: /etc/hub75-clock/animations
   sprites_dir: /etc/hub75-clock/sprites
   sprite_animations_dir: /etc/hub75-clock/sprite-animations
   settings_path: /etc/hub75-clock/animations.yaml

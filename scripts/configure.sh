@@ -12,9 +12,6 @@
 
 CONFIG_DIR="/etc/hub75-clock"
 CONFIG_FILE="$CONFIG_DIR/config.yaml"
-REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-USERNAME=$(whoami)
-FONTS_DIR="$HOME/hub75-fonts"
 
 echo ""
 echo "============================================"
@@ -34,14 +31,6 @@ CLIENT_ID="${CLIENT_ID:-hub75_clock}"
 
 read -p "Home Assistant area (optional, leave blank to skip) []: " HA_AREA
 
-THEME_BUILDER_MODE="${THEME_BUILDER_MODE:-off}"
-case "$THEME_BUILDER_MODE" in
-    off|ha|always) ;;
-    *) THEME_BUILDER_MODE="off" ;;
-esac
-THEME_BUILDER_PORT="${THEME_BUILDER_PORT:-8765}"
-THEME_BUILDER_HOST="${THEME_BUILDER_HOST:-0.0.0.0}"
-THEME_BUILDER_URL="${THEME_BUILDER_URL:-http://$(hostname).local:${THEME_BUILDER_PORT}/}"
 LD2410_TUNER_MODE="${LD2410_TUNER_MODE:-off}"
 case "$LD2410_TUNER_MODE" in
     off|ha|always) ;;
@@ -153,7 +142,6 @@ echo "  Device name:      $HA_NAME"
 echo "  Client ID:        $CLIENT_ID"
 echo "  HA area:          ${HA_AREA:-not set}"
 echo "  MQTT broker:      $MQTT_BROKER:$MQTT_PORT"
-echo "  Theme builder:    $THEME_BUILDER_MODE"
 echo "  Pi model:         gpio_slowdown=$GPIO_SLOWDOWN"
 echo "  Panel mapping:    $HW_MAP"
 echo "  VEML7700:         $VEML_ENABLED"
@@ -205,13 +193,6 @@ ha_discovery:
   ha_discovery_name: "$HA_NAME"
   ha_discovery_area: "$HA_AREA"
 
-theme_builder:
-  mode: "$THEME_BUILDER_MODE"
-  service_name: hub75-theme-builder
-  host: "$THEME_BUILDER_HOST"
-  port: $THEME_BUILDER_PORT
-  url: "$THEME_BUILDER_URL"
-
 ld2410_tuner:
   mode: "$LD2410_TUNER_MODE"
   service_name: hub75-ld2410-tuner
@@ -228,7 +209,7 @@ panel:
   brightness: 60
 
 fonts:
-  fonts_dir: /home/$USER/hub75-fonts
+  fonts_dir: /opt/hub75-clock/fonts
   banner_name: 4x6.bdf
   banner_w: 4
   banner_h: 6
@@ -284,7 +265,9 @@ time_format:
   use_24h: false
 
 EOF
-sudo chmod 666 "$CONFIG_FILE"
+# Holds the MQTT password: root can write, your user can read.
+sudo chown root:"$(id -gn)" "$CONFIG_FILE"
+sudo chmod 640 "$CONFIG_FILE"
 
 echo ""
 echo "Config written to $CONFIG_FILE"
@@ -292,10 +275,5 @@ echo ""
 echo "Next step: sudo systemctl start hub75-clock"
 echo "Check logs: sudo journalctl -u hub75-clock -f --no-pager"
 echo ""
-read -p "Would you like to test the display and find the correct color order? [Y/n]: " TEST_DISPLAY
-TEST_DISPLAY="${TEST_DISPLAY:-y}"
-if [[ "$TEST_DISPLAY" =~ ^[Yy]$ ]]; then
-    sudo python3 "$(dirname "$0")/test_display.py"
-else
-    echo "You can run the display test any time with: make rgb"
-fi
+echo "If red, green and blue look swapped, change panel.led_rgb_sequence (RBG, RGB, GRB, ...)"
+echo "in $CONFIG_FILE and run: make restart"

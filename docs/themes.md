@@ -19,7 +19,7 @@ Built-in themes are installed to `/etc/hub75-clock/themes/` by `install.sh`. Tha
 └── your_custom_theme.json   ← drop it here
 ```
 
-The repo ships the built-in themes under `themes/` and the installer copies them on first install. `make update` preserves installed themes by copying `/etc/hub75-clock/themes/` back into the repo before syncing, then commits and pushes theme changes by default. Set `PRESERVE_LOCAL_THEMES=false`, `COMMIT_LOCAL_THEMES=false`, or `PUSH_LOCAL_THEMES=false` when running the update script if you want to override that behavior.
+The repo ships the themes under `themes/`. `make update` makes the installed folder match the repo, so add your own themes to the repo to keep them. Replaced or removed files are saved in `/var/backups/hub75-clock/`.
 
 ---
 
@@ -92,7 +92,7 @@ Animations are configured through the `cameos` array. One-shot cameos fire at a 
 
 | Field | Type | Description |
 |---|---|---|
-| `name` | string | Which animation to spawn. Python names come from `/etc/hub75-clock/animations/*.py`; C++ names come from compiled animations in `clock-cpp/src/animations/`. |
+| `name` | string | Which animation to spawn. Names come from the compiled animations in `clock-cpp/src/animations/`. |
 | `chance_per_minute` | float | Expected spawns per minute on average for one-shot cameos. Omit for persistent animations. |
 
 Example:

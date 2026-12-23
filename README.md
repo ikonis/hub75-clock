@@ -4,6 +4,8 @@
 I built this as a bedside clock and it got out of hand. It's a 64×32 HUB75 LED matrix running on a Raspberry Pi 4, showing the time and animated weather conditions pulled from Home Assistant. The LD2410C mmWave sensor handles presence detection, a VEML7700 reads ambient light, and a PIR catches motion. Everything talks to HA over MQTT and shows up as a native device with auto-discovered entities.
 Configuration is all YAML. Fonts, colors, brightness curves, which sensors are connected.
 
+The clock is written in C++ and runs on a Pi 4 and on a Pi Zero W. The older Python version works well on modern Pis; it now lives in its own legacy repo.
+
 Parts of this codebase were written with AI assistance. I have tested it on my own hardware but please audit the code before running it on yours.
 
 ---
@@ -158,7 +160,7 @@ cd hub75-clock
 bash install.sh
 ```
 
-`install.sh` handles everything in one step, asks which runtime to install, then launches the interactive configuration wizard (`scripts/configure.sh`) and prompts to reboot. The Python runtime is the stable/public path. The C++ runtime is available as **experimental** for lower overhead, but fresh installs still need more testing.
+`install.sh` installs the packages, builds the LED library and the clock, sets up the service, and starts the configuration wizard (`scripts/configure.sh`). On a Pi Zero W the build is very slow.
 
 ### 3. Reboot
 
@@ -168,36 +170,14 @@ Prompted automatically by `install.sh`. Required for UART, Bluetooth, and group 
 sudo reboot
 ```
 
-### 4. Test sensors
-
-```bash
-make test
-```
-
-Runs each enabled sensor in sequence with a timed window and prints a PASS/FAIL/SKIP summary. Takes ~25 seconds total. Wave your hand in front of the PIR during the last 15 seconds.
+### 4. Check the sensors
 
 ```bash
 sudo i2cdetect -y 1        # VEML7700 at 0x10
 ls -l /dev/serial0         # must point to ttyAMA0
 ```
 
-### 5. Test the clock
-
-Python runtime:
-
-```bash
-sudo python3 /opt/hub75-clock/hub75_clock.py
-```
-
-C++ runtime:
-
-```bash
-sudo /opt/hub75-clock/hub75_clock /etc/hub75-clock/config.yaml
-```
-
-Root required for matrix DMA/PWM. Panel should light up with time. Banner shows `--/-- CLEAR` until HA pushes weather. The C++ runtime is **experimental** and may require dependency/build troubleshooting on fresh installs.
-
-### 6. Start the service
+### 5. Start the clock
 
 The service is installed and enabled automatically by `install.sh`.
 
@@ -206,166 +186,45 @@ make start
 make status
 ```
 
----
-
-## Scripts
-
-### install.sh
-
-Run once on a fresh Pi. Does everything in sequence:
-
-1. Updates apt package lists
-2. Installs common system packages, then installs C++ build dependencies only when the C++ runtime is selected
-3. Installs Python packages (paho-mqtt, PyYAML, pyserial, RPi.GPIO, adafruit-circuitpython-veml7700, adafruit-blinka, watchdog)
-4. Lets you choose the clock runtime:
-   - Python Clock: stable path, fast updates, no clock compile required
-   - C++ Clock **[EXPERIMENTAL]**: lower overhead, smoother on constrained hardware, compiles during install/update
-5. Lets you choose the theme builder mode: off, Home Assistant controlled, or always running
-6. Builds and installs `rpi-rgb-led-matrix` with Python bindings. Pi 4: installs a pinned commit via pip. Pi Zero W: clones, checks out commit `076c54b`, and builds with `make build-python` / `make install-python`. The C++ runtime also builds the matrix C++ library. See `docs/pi-zero-w.md`.
-7. Downloads fonts (rpi-rgb-led-matrix bundled BDF fonts + Spleen 12x24/16x32) to `~/hub75-fonts`
-8. Enables I2C and UART hardware; disables serial console; disables Bluetooth; blacklists `snd_bcm2835`
-9. Adds user to `dialout`, `gpio`, `i2c` groups
-10. Installs the selected runtime to `/opt/hub75-clock/`; copies built-in themes to `/etc/hub75-clock/themes/` on first install only; update scripts preserve locally edited themes before syncing; copies Python animation `.py` files when using the Python runtime; installs the theme builder helper files
-11. Installs and enables the `hub75-clock` systemd service for the selected runtime
-12. Installs the `hub75-theme-builder` systemd service, enabled only when theme builder mode is `always`
-13. Installs the matching update script to `~/update-clock.sh`
-14. Launches `scripts/configure.sh` to write your `config.yaml`
-15. Prompts to reboot
-
-```bash
-bash install.sh
-```
-
-### update scripts
-
-Pulls the latest code from GitHub, copies updated files to `/opt/hub75-clock/`, and restarts the service. `install.sh` installs either `scripts/update-clock-python.sh` or `scripts/update-clock-cpp.sh` as `~/update-clock.sh`, matching the runtime you selected.
-
-```bash
-make update
-# or: ~/update-clock.sh
-```
-
-For C++ clocks, `make update` rebuilds the C++ binary after syncing themes, sprites, and sprite-animation JSON. Normal theme/sprite JSON edits do not require a rebuild by themselves; the C++ clock reloads theme JSON changes while running. New C++ animation code or changes under `clock-cpp/src/animations/` require `make update`. Treat this runtime as **experimental** until the install path has been tested on more fresh Pi images.
-
-The C++ updater checks for build dependencies before compiling. If a migrated clock is missing them, install:
-
-```bash
-sudo apt install -y cmake build-essential pkg-config libmosquitto-dev libyaml-cpp-dev libgpiod-dev
-```
-
-It also expects the RGB matrix source and C++ library at `~/rpi-rgb-led-matrix`:
-
-```bash
-cd ~
-git clone https://github.com/hzeller/rpi-rgb-led-matrix.git
-cd rpi-rgb-led-matrix
-make
-```
-
-### switching runtimes
-
-The installed runtime is controlled by the `hub75-clock` systemd service and the updater copied to `~/update-clock.sh`.
-
-To switch from Python to C++ **[EXPERIMENTAL]**:
-
-```bash
-cp ~/hub75-clock/scripts/update-clock-cpp.sh ~/update-clock.sh
-chmod +x ~/update-clock.sh
-make update
-sudo systemctl edit --full hub75-clock
-```
-
-Set `ExecStart` to:
-
-```ini
-ExecStart=/opt/hub75-clock/hub75_clock /etc/hub75-clock/config.yaml
-```
-
-Then:
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl restart hub75-clock
-```
-
-To roll back to Python:
-
-```bash
-cp ~/hub75-clock/scripts/update-clock-python.sh ~/update-clock.sh
-chmod +x ~/update-clock.sh
-make update
-sudo systemctl edit --full hub75-clock
-```
-
-Set `ExecStart` to:
-
-```ini
-ExecStart=/usr/bin/python3 /opt/hub75-clock/hub75_clock.py
-```
-
-Then reload and restart systemd again.
-
-### scripts/configure.sh
-
-Interactive configuration wizard. Prompts for your MQTT broker, device name, sensor hardware, GPIO pin, and `gpio_slowdown`, then writes `/etc/hub75-clock/config.yaml` automatically. Launched by `install.sh` on first install; can be re-run any time.
-
-```bash
-make config
-# or: bash scripts/configure.sh
-```
-
-### clock/test_sensors.py
-
-Tests each connected sensor independently without starting the full clock. Reads enabled flags from `config.yaml`, skips disabled sensors, and prints a PASS/FAIL/SKIP summary. Takes ~25 seconds total.
-
-```bash
-make test
-```
+The banner shows `--/-- CLEAR` until Home Assistant sends the weather. The service runs as root because the LED library needs direct hardware access.
 
 ---
 
-## Daily Workflow
+## Commands
 
 ```bash
-make update     # git pull + copy files + restart service
+make update     # pull, build, install, restart
 make logs       # tail live service logs
-make restart    # restart after config edit
+make restart    # restart after a config edit
 make status     # check service status
 make stop       # stop the service
 make start      # start the service
-make test       # run test_sensors.py
-make config     # open config wizard (reconfigure)
-make rgb        # run test_display.py (panel pixel test)
-make theme-builder # edit repo themes in the browser
-make sprite-builder # edit sprite JSON files in the browser
+make config     # configuration wizard (overwrites config.yaml)
 make ld2410-tuner # tune LD2410 gate thresholds from a phone-friendly page
 ```
 
-After editing `/etc/hub75-clock/config.yaml` directly:
-```bash
-make restart
-```
-
----
-
-## Theme Builder
-
-The offline builder is `tools/theme-builder.html`. To edit theme JSON files directly through the browser, run the tiny local helper server:
+### Updating
 
 ```bash
-make theme-builder
-# open http://127.0.0.1:8765/
+make update
 ```
 
-By default it reads and saves themes in the repo `themes/` directory. To edit the installed themes on a clock:
+This pulls the current branch, builds it, and restarts the clock. It **only pulls**: it never commits or pushes, and needs no GitHub login. It stops without changing anything if the checkout has local edits or commits.
 
-```bash
-sudo python3 tools/theme-server.py --themes-dir /etc/hub75-clock/themes --host 0.0.0.0
-```
+- If the new version doesn't stay running, the previous one is put back automatically.
+- The repo is the only source for themes, sprites and animations. Installed files that differ from the repo are replaced; the old copies are kept in `/var/backups/hub75-clock/` for the last three updates.
+- Edits to theme and sprite JSON don't need a rebuild. C++ changes do.
 
-Then browse to `http://<clock-ip>:8765/`. Only run it on a trusted network.
+### Settings for each clock
 
-During install, the theme builder can be disabled, left always running, or controlled from Home Assistant. In HA-controlled mode, the clock publishes a Theme Builder switch and a Theme Builder URL sensor through MQTT discovery. The switch starts/stops the `hub75-theme-builder` service; the URL sensor gives you the browser address.
+Every clock runs the same code. What differs lives only on the clock, and updates never touch it:
+
+| File | Contents |
+|---|---|
+| `/etc/hub75-clock/config.yaml` | MQTT login and topics, frame rate, panel, sensors, fonts |
+| `/etc/hub75-clock/animations.yaml` | Speed multipliers for each animation |
+
+Restart the clock after editing either one.
 
 ---
 
@@ -388,37 +247,15 @@ Distances in the tuner are shown in feet. The LD2410 stores normal gate sensitiv
 
 ---
 
-## Sprite Builder
+## Sprites
 
-The sprite builder edits small JSON sprites used by the generic `sprite` cameo in both runtimes:
-
-```bash
-make sprite-builder
-# open http://127.0.0.1:8765/sprite-builder.html
-```
-
-Sprites live in `sprites/` in the repo and `/etc/hub75-clock/sprites/` on clocks. The same page also includes early animation scaffolding for frame-based sprite animation JSON in `sprite-animations/` and `/etc/hub75-clock/sprite-animations/`.
-
-Use sprites from a theme cameo like:
+Themes can use JSON sprites through the generic `sprite` cameo:
 
 ```json
 { "name": "sprite", "sprite": "rocket", "chance_per_minute": 4 }
 ```
 
-Sprite pixels use `null` for transparent cells, `#RRGGBB` for solid color, or `#RRGGBBAA` for alpha-blended pixels. Sprite JSON can also carry early `movement` metadata for future cameo behavior work. The sprite animation and cameo designer UI is scaffold/experimental design tooling; generated movement JSON is not yet a complete public runtime system.
-
----
-
-## Updating
-
-Pull the latest code from GitHub and restart the service:
-
-```bash
-make update
-# or: ~/update-clock.sh
-```
-
-This pulls from the current branch, copies the updated files to `/opt/hub75-clock/`, and restarts the service. On the C++ runtime it also rebuilds the binary; on Python it copies the `.py` files directly.
+Sprites live in `sprites/` and frame-by-frame animations in `sprite-animations/`. Pixels use `null` for transparent, `#RRGGBB` for solid and `#RRGGBBAA` for blended color. The browser editors for these files are in the legacy repo.
 
 ---
 
@@ -437,8 +274,8 @@ Two fonts configured separately: banner (small text row) and time (large digits)
 | `9x15B.bdf` | 9×15 | 45px | rpi-rgb-led-matrix | Smaller bold |
 | `9x18B.bdf` | 9×18 | 45px | rpi-rgb-led-matrix | Taller bold |
 | `10x20.bdf` | 10×20 | 50px | rpi-rgb-led-matrix | Good default |
-| `spleen-12x24.bdf` | 12×24 | 60px | install.sh | Chunky terminal. Recommended upgrade. |
-| `spleen-16x32.bdf` | 16×32 | 80px | install.sh | Extreme chonk. Single-digit hours only ("6:15"=48px ✓, "12:34"=80px ✗) |
+| `spleen-12x24.bdf` | 12×24 | 60px | `fonts/` in this repo | Chunky terminal. Recommended upgrade. |
+| `spleen-16x32.bdf` | 16×32 | 80px | [Spleen](https://github.com/fcambus/spleen) | Extreme chonk. Single-digit hours only ("6:15"=48px ✓, "12:34"=80px ✗) |
 
 To change the time font, edit `/etc/hub75-clock/config.yaml`:
 
@@ -451,7 +288,9 @@ fonts:
 
 **Always update `time_w` and `time_h`. They are not auto-detected.**
 
-Browse available fonts:
+`4x6.bdf` and `spleen-12x24.bdf` are installed to `/opt/hub75-clock/fonts/`. To use another font, set `fonts_dir` to the folder that holds both of your fonts.
+
+Browse the LED library's fonts:
 ```bash
 ls ~/rpi-rgb-led-matrix/fonts/
 ```
@@ -606,7 +445,7 @@ If you publish weather data, the clock expects a condition string. The optional 
 | `SNOW` / `BLIZZARD` | Snowy Day | Snowy Night |
 | `SLEET` / `ICE` / `FREEZING_DRIZZLE` / `FREEZING_RAIN` | Sleety Day | Rainy Night |
 
-All precipitation (rain drops, snow flakes, sleet, lightning) is rendered by the `clouds.py` animation via the `precipitation` field in the theme JSON. See `docs/themes.md` for the full field reference.
+All precipitation (rain drops, snow flakes, sleet, lightning) is rendered by the `clouds` animation via the `precipitation` field in the theme JSON. See `docs/themes.md` for the full field reference.
 
 In the included `02_push_weather.yaml` example, condition is the most severe expected in the next 12 hours, not just the current moment.
 
@@ -674,35 +513,22 @@ mosquitto_pub -h <broker> -u <user> -P <pass> \
 
 ```
 hub75-clock/
-├── .gitignore
-├── Makefile                    make update / logs / restart / test / config / rgb
-├── README.md
-├── config.example.yaml         Reference config; configure.sh writes the real config
-├── install.sh                  One-shot installer, run once on a fresh Pi
-├── update.sh                   Installed to ~/update-clock.sh; called by make update
+├── Makefile                 make update / logs / restart / config
+├── install.sh               Installer, run once on a fresh Pi
+├── config.example.yaml      Reference config; configure.sh writes the real one
+├── clock-cpp/               The clock (C++ source, animations, CMake build)
+├── themes/                  Theme JSON
+├── sprites/                 Sprite art JSON
+├── sprite-animations/       Frame-by-frame sprite animations
+├── fonts/                   The two fonts the clock uses
 ├── scripts/
-│   ├── configure.sh            Interactive config wizard; run by install.sh
-│   └── test_display.py         Panel pixel test (make rgb)
-├── clock/
-│   ├── hub75_clock.py          Main application
-│   ├── theme_loader.py         Theme dataclass, JSON loader, file watcher
-│   └── test_sensors.py         Per-sensor test utility (make test)
-├── themes/
-│   └── *.json                  Built-in themes; locally edited installed themes are preserved by update scripts
-├── animations/
-│   └── *.py                    Built-in drop-in animations; copied to /etc/hub75-clock/animations/
-│                               Drop your own .py files there to add custom animations at runtime
-├── sprites/
-│   └── *.json                  Sprite cameo art for the generic sprite animation
-└── automations/
-    ├── 01_set_theme.yaml            Optional brightness + theme selection example
-    ├── 01b_select_theme_script.yaml Optional script: maps daypart + condition to a theme
-    ├── 02_push_weather.yaml         Optional forecast weather MQTT example
-    ├── 03_alerts.yaml               NWS alert banner (shared clock/alert topic, all clocks receive)
-    └── 04_online_offline.yaml       Optional offline notification example
+│   ├── configure.sh         Configuration wizard
+│   └── update-clock.sh      Used by make update
+├── tools/                   LD2410 tuner
+├── automations/             Optional Home Assistant examples
+├── case/                    Printable enclosure
+└── docs/                    Themes, animations, wiring, Pi Zero W
 ```
-
-Python custom animations can be added at runtime by dropping a `.py` file into `/etc/hub75-clock/animations/`. C++ animation code lives under `clock-cpp/src/animations/` and is compiled during `make update`. Theme JSON, sprite JSON, and sprite-animation JSON edits do not require a C++ recompile. See `docs/animations.md` for the full interface.
 
 ---
 
@@ -710,7 +536,7 @@ Python custom animations can be added at runtime by dropping a `.py` file into `
 
 The Pi 4 is the primary tested platform. Other hardware may work with adjustments:
 
-**Raspberry Pi Zero W**: requires additional build steps. See `docs/pi-zero-w.md`.
+**Raspberry Pi Zero W**: tested; `install.sh` handles the differences. See `docs/pi-zero-w.md`.
 
 **Raspberry Pi 3B / 3B+**: should work with `gpio_slowdown: 3` in `config.yaml`. Untested.
 
@@ -723,7 +549,7 @@ The Pi 4 is the primary tested platform. Other hardware may work with adjustment
 | Hardware | Status |
 |---|---|
 | Raspberry Pi 4 Model B | ✅ Primary / tested |
-| Raspberry Pi Zero W 1.1 | 🔧 Community-supported; see `docs/pi-zero-w.md` |
+| Raspberry Pi Zero W 1.1 | ✅ Tested; see `docs/pi-zero-w.md` |
 | Raspberry Pi 3B / 3B+ | 🔧 Community-supported, untested, `gpio_slowdown: 3` |
 | Raspberry Pi 5 | ❌ Not supported |
 
