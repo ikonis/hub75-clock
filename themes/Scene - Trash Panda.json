@@ -1,0 +1,20 @@
+{
+  "name": "Scene - Trash Panda",
+  "description": "Pre-drawn scene, made by tools/scenes/bake.js",
+  "background_type": "none",
+  "colors": {
+    "time": "#F0F0F0",
+    "low_temp": "#00CCFF",
+    "high_temp": "#FF8C00",
+    "condition": "#909090"
+  },
+  "sun_enabled": false,
+  "moon_enabled": false,
+  "precipitation": "none",
+  "cameos": [
+    {
+      "name": "scene",
+      "scene": "raccoon"
+    }
+  ]
+}

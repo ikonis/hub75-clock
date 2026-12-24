@@ -89,6 +89,9 @@ void WeatherAnimator::_drawBackground(rgb_matrix::FrameCanvas* canvas) {
         if (ov.contains("background_gradient_direction")) bgDir    = ov["background_gradient_direction"].get<std::string>();
     }
 
+    // A scene covers every pixel itself; the canvas is already black.
+    if (bgType == "none") return;
+
     int zoneH = animBottom - animTop;
 
     auto setRow = [&](int y, int r, int g, int b) {

@@ -61,12 +61,12 @@ cmake -S "$REPO_DIR/clock-cpp" -B "$REPO_DIR/clock-cpp/build"
 cmake --build "$REPO_DIR/clock-cpp/build"
 
 echo "[5/7] Installing files..."
-sudo mkdir -p "$CLOCK_DIR/fonts" "$CLOCK_DIR/tools" "$CONFIG_DIR"/{themes,sprites,sprite-animations}
+sudo mkdir -p "$CLOCK_DIR/fonts" "$CLOCK_DIR/tools" "$CONFIG_DIR"/{themes,sprites,sprite-animations,scenes}
 sudo install -m 0755 "$REPO_DIR/clock-cpp/build/hub75_clock" "$CLOCK_DIR/hub75_clock"
 sudo install -m 0644 "$REPO_DIR"/fonts/* "$CLOCK_DIR/fonts/"
 sudo install -m 0644 "$REPO_DIR/tools/ld2410-tuner.html" "$CLOCK_DIR/tools/"
 sudo install -m 0755 "$REPO_DIR/tools/ld2410-tuner.py" "$CLOCK_DIR/tools/"
-for dir in themes sprites sprite-animations; do
+for dir in themes sprites sprite-animations scenes; do
     sudo rsync -rt --ignore-existing --chmod=D755,F644 "$REPO_DIR/$dir/" "$CONFIG_DIR/$dir/"
 done
 [ -f "$CONFIG_DIR/animations.yaml" ] \

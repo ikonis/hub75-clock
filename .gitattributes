@@ -5,3 +5,4 @@
 *.stl binary
 *.step binary
 *.3mf binary
+*.scene binary

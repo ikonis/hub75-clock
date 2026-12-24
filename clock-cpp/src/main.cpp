@@ -199,6 +199,7 @@ static json defaults() {
         {"animations", {
             {"sprites_dir", "/etc/hub75-clock/sprites"},
             {"sprite_animations_dir", "/etc/hub75-clock/sprite-animations"},
+            {"scenes_dir", "/etc/hub75-clock/scenes"},
             {"settings_path", "/etc/hub75-clock/animations.yaml"},
         }},
     };
@@ -354,7 +355,7 @@ static std::string displayCondition(const std::string& cond) {
         {"CLEAR",            "CLEAR"},
         {"PARTLYCLOUDY",     "CLOUDY"},
         {"CLOUDY",           "CLOUDY"},
-        {"FOG",              "CLOUDY"},
+        {"FOG",              "FOG"},
         {"RAIN",             "RAIN"},
         {"SNOW",             "SNOW"},
         {"SLEET",            "SLEET"},

@@ -56,10 +56,14 @@ build() {
 # Copy the repo version over the installed one. Anything replaced or removed goes to $1.
 sync_files() {
     local backup="$1" dir
-    for dir in themes sprites sprite-animations; do
+    for dir in themes sprites sprite-animations scenes; do
         sudo mkdir -p "$CONFIG_DIR/$dir"
         sudo rsync -rt --checksum --delete --chmod=D755,F644 \
             --backup --backup-dir="$backup/$dir" "$REPO_DIR/$dir/" "$CONFIG_DIR/$dir/"
+        # Things that belong to one household, such as names, never go in the repo.
+        if sudo test -d "$CONFIG_DIR/private/$dir"; then
+            sudo rsync -rt --checksum --chmod=D755,F644 "$CONFIG_DIR/private/$dir/" "$CONFIG_DIR/$dir/"
+        fi
     done
     sudo mkdir -p "$CLOCK_DIR/fonts"
     sudo rsync -rt --checksum --chmod=D755,F644 "$REPO_DIR/fonts/" "$CLOCK_DIR/fonts/"
@@ -84,7 +88,7 @@ stays_up() {
 
 restore_files() {
     local backup="$1" dir
-    for dir in themes sprites sprite-animations; do
+    for dir in themes sprites sprite-animations scenes; do
         if sudo test -d "$backup/$dir"; then
             sudo rsync -rt "$backup/$dir/" "$CONFIG_DIR/$dir/"
         fi

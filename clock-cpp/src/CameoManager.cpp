@@ -24,6 +24,7 @@ extern "C" std::unique_ptr<Animation> create_rainbow(int, int, const nlohmann::j
 extern "C" std::unique_ptr<Animation> create_rocket(int, int, const nlohmann::json&, WeatherAnimator*);
 extern "C" std::unique_ptr<Animation> create_santa(int, int, const nlohmann::json&, WeatherAnimator*);
 extern "C" std::unique_ptr<Animation> create_satellite(int, int, const nlohmann::json&, WeatherAnimator*);
+extern "C" std::unique_ptr<Animation> create_scene(int, int, const nlohmann::json&, WeatherAnimator*);
 extern "C" std::unique_ptr<Animation> create_shooting_star(int, int, const nlohmann::json&, WeatherAnimator*);
 extern "C" std::unique_ptr<Animation> create_snowman(int, int, const nlohmann::json&, WeatherAnimator*);
 extern "C" std::unique_ptr<Animation> create_snake(int, int, const nlohmann::json&, WeatherAnimator*);
@@ -78,6 +79,7 @@ void CameoManager::loadPlugins() {
         { "rocket",          "foreground", false, create_rocket          },
         { "santa",           "foreground", false, create_santa           },
         { "satellite",       "celestial",  false, create_satellite       },
+        { "scene",           "foreground", true,  create_scene           },
         { "shooting_star",   "celestial",  false, create_shooting_star   },
         { "snowman",         "foreground", false, create_snowman         },
         { "snake",           "foreground", true,  create_snake           },

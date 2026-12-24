@@ -1,0 +1,113 @@
+// Turns scenes.js into the files the clock plays: scenes/*.scene and themes/Scene - *.json.
+//
+//   node tools/scenes/bake.js                     everything, into the repo
+//   node tools/scenes/bake.js --only owl,ufo      just these
+//   node tools/scenes/bake.js --private DIR       the birthdays in DIR/names.json, into DIR
+//
+// The file layout is described in clock-cpp/src/animations/scene.cpp.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { S, draw, names } from './scenes.js';
+
+const W = 64, H = 25, FPS = 15, FADE = 8;
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const arg = name => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1]; };
+
+const TITLES = {
+  balloon: 'Balloon', wildflowers: 'Wildflowers', hawk: 'Hawk', lake: 'Lake Day', fireflies: 'Fireflies',
+  armadillo: 'Armadillo', owl: 'Pine Owl', meteor: 'Shooting Star', puffs: 'Puffs', flock: 'Flock',
+  moonpeek: 'Moon Peek', greylid: 'Grey Lid', dimglow: 'Sun Glow', nightlid: 'Night Lid', puddles: 'Puddles',
+  frog: 'Frog Hop', umbrella: 'Umbrella Dash', treeflash: 'Treeline Flash', scaredog: 'Scared Dog',
+  rumble: 'Rolling Thunder', egg: 'Egg', meltsun: 'Melting Sun', shadedog: 'Shade Dog', mirage: 'Mirage',
+  fogpines: 'Foggy Pines', foglights: 'Headlights', leaves: 'Blown Leaves', hat: 'Runaway Hat',
+  frost: 'Frost Creep', chimney: 'Chimney', icicles: 'Icicles', slider: 'Slider', snowman: 'Tiny Snowman',
+  snowpanic: 'Snow Panic', tornado: 'Tornado', sunrise: 'Sunrise', sunset: 'Sunset', possum: 'Possum', ufo: 'UFO',
+  pollen: 'Pine Pollen', bluebonnets: 'Bluebonnets', roses: 'Tyler Roses', banner: 'Banner Plane',
+  cardinal: 'Cardinal', longhorn: 'Longhorn', ducks: 'Duck Parade', mow: 'Mow Day', train: 'Freight Train',
+  rex: 'T-Rex', bigfoot: 'Bigfoot', coyote: 'Coyote', raccoon: 'Trash Panda', bats: 'Bats',
+  launch: 'Rocket Launch', windowrain: 'Rainy Window', porch: 'Porch Light', bdcake: 'Cake',
+  bdballoons: 'Name Balloons', bdparade: 'Critter Parade', nyewait: 'New Year Countdown',
+  nyefireworks: 'New Year Eve Fireworks', nyedrop: 'Ball Drop', newyear: 'Happy New Year', peas: 'Black-Eyed Peas',
+  hearts: 'Hearts', lovebirds: 'Love Birds', stpat: 'Pot of Gold', egghunt: 'Egg Hunt', smallflags: 'Small Flags',
+  juneteenth: 'Juneteenth Flag', july4: 'Flag and Fireworks', grill: 'Backyard Grill', lawnchair: 'Lawn Chair',
+  pumpkin: 'Jack-o-Lantern', witch: 'Witch', oldglory: 'Old Glory', turkeyrun: 'Turkey Run', pie: 'Pie',
+};
+const BIRTHDAYS = ['bdcake', 'bdballoons', 'bdparade'];
+const EXACT = { nyedrop: 120 };           // seconds; starts on an even minute, so no loop search
+const differs = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 3) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+
+// The scenes never repeat exactly. Look for the two moments, 20 to 60 seconds apart, that match best.
+function loop(id, dusk) {
+  if (EXACT[id]) return Array.from({ length: EXACT[id] * FPS }, (_, i) => draw(id, i / FPS, dusk));
+  const all = Array.from({ length: 80 * FPS }, (_, i) => draw(id, i / FPS, dusk));
+  let best = { cost: Infinity };
+  for (let a = FADE; a < 20 * FPS; a += 3)
+    for (let n = 20 * FPS; n <= 60 * FPS && a + n + 1 < all.length; n++) {
+      const cost = differs(all[a], all[a + n]) + n / FPS * .1;
+      if (cost < best.cost) best = { cost, a, n };
+    }
+  const frames = all.slice(best.a, best.a + best.n);
+  // Whatever still differs fades across instead of jumping.
+  for (let i = 0; i < FADE; i++) {
+    const k = (i + 1) / (FADE + 1), at = best.n - FADE + i, from = frames[at], to = all[best.a - FADE + i];
+    frames[at] = from.map((v, j) => v + (to[j] - v) * k);
+  }
+  return frames;
+}
+
+function encode(frames) {
+  let step = 2, key, palette;
+  do {
+    step *= 2; palette = new Map();
+    const q = v => Math.min(255, Math.round(v / step) * step);
+    key = (f, i) => q(f[i * 3]) << 16 | q(f[i * 3 + 1]) << 8 | q(f[i * 3 + 2]);
+    for (const f of frames) for (let i = 0; i < W * H && palette.size <= 256; i++) { const c = key(f, i); if (!palette.has(c)) palette.set(c, palette.size); }
+  } while (palette.size > 256);
+
+  const parts = [Buffer.from(['S', 'C', 'N', '1'].map(c => c.charCodeAt(0)).concat(W, H, FPS, palette.size - 1, frames.length & 255, frames.length >> 8))];
+  parts.push(Buffer.from([...palette.keys()].flatMap(c => [c >> 16, c >> 8 & 255, c & 255])));
+  let before = null;
+  for (const f of frames) {
+    const now = Array.from({ length: W * H }, (_, i) => palette.get(key(f, i))), out = [];
+    for (let i = 0, last = 0; i < now.length;) {
+      if (before && before[i] === now[i]) { i++; continue; }
+      let end = i; // a gap of one or two unchanged pixels is cheaper to repeat than to skip
+      for (let j = i; j < now.length && j - i < 255 && j - end < 3; j++) if (!before || before[j] !== now[j]) end = j + 1;
+      let skip = i - last;
+      for (; skip > 255; skip -= 255) out.push(255, 0);
+      out.push(skip, end - i, ...now.slice(i, end)); last = i = end;
+    }
+    parts.push(Buffer.from([out.length & 255, out.length >> 8]), Buffer.from(out)); before = now;
+  }
+  return Buffer.concat(parts);
+}
+
+const theme = (title, file) => JSON.stringify({
+  name: title, description: 'Pre-drawn scene, made by tools/scenes/bake.js', background_type: 'none',
+  colors: { time: '#F0F0F0', low_temp: '#00CCFF', high_temp: '#FF8C00', condition: '#909090' },
+  sun_enabled: false, moon_enabled: false, precipitation: 'none', cameos: [{ name: 'scene', scene: file }],
+}, null, 2) + '\n';
+
+const dir = arg('--private');
+let ids = dir ? BIRTHDAYS : Object.keys(S).filter(id => !BIRTHDAYS.includes(id));
+if (arg('--only')) ids = arg('--only').split(',');
+if (dir) Object.assign(names, JSON.parse(readFileSync(join(dir, 'names.json'), 'utf8')));
+const out = dir || REPO;
+for (const sub of ['scenes', 'themes']) mkdirSync(join(out, sub), { recursive: true });
+
+let total = 0;
+for (const id of ids) {
+  if (!TITLES[id]) throw new Error('no title for ' + id);
+  const skies = [false]; // scenes under a daytime sky also get a dusk version
+  if (differs(draw(id, 1), draw(id, 1, true)) > 300) skies.push(true);
+  for (const dusk of skies) {
+    const file = id + (dusk ? '_dusk' : ''), title = `Scene - ${TITLES[id]}${dusk ? ' (Dusk)' : ''}`;
+    const frames = loop(id, dusk), data = encode(frames);
+    writeFileSync(join(out, 'scenes', file + '.scene'), data);
+    writeFileSync(join(out, 'themes', title + '.json'), theme(title, file));
+    total += data.length;
+    console.log(file.padEnd(20), `${(frames.length / FPS).toFixed(1)} s`.padStart(8), `${(data.length / 1024).toFixed(0)} KB`.padStart(8));
+  }
+}
+console.log(`total ${(total / 1048576).toFixed(1)} MB`);

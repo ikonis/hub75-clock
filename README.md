@@ -212,7 +212,7 @@ make update
 This pulls the current branch, builds it, and restarts the clock. It **only pulls**: it never commits or pushes, and needs no GitHub login. It stops without changing anything if the checkout has local edits or commits.
 
 - If the new version doesn't stay running, the previous one is put back automatically.
-- The repo is the only source for themes, sprites and animations. Installed files that differ from the repo are replaced; the old copies are kept in `/var/backups/hub75-clock/` for the last three updates.
+- The repo is the only source for themes, sprites, animations and scenes, apart from `/etc/hub75-clock/private` (see [Scenes](#scenes)). Installed files that differ from the repo are replaced; the old copies are kept in `/var/backups/hub75-clock/` for the last three updates.
 - Edits to theme and sprite JSON don't need a rebuild. C++ changes do.
 
 ### Settings for each clock
@@ -256,6 +256,25 @@ Themes can use JSON sprites through the generic `sprite` cameo:
 ```
 
 Sprites live in `sprites/` and frame-by-frame animations in `sprite-animations/`. Pixels use `null` for transparent, `#RRGGBB` for solid and `#RRGGBBAA` for blended color. The browser editors for these files are in the legacy repo.
+
+### Scenes
+
+A scene is a pre-drawn animation that fills everything below the top row. The `Scene - ...` themes each play one:
+
+```json
+{ "name": "scene", "scene": "owl" }
+```
+
+Scenes are drawn by `tools/scenes/scenes.js` and turned into `scenes/*.scene` files by the baker (needs Node on your PC, not on the clock):
+
+```bash
+node tools/scenes/bake.js              # all of them
+node tools/scenes/bake.js --only owl   # just one
+```
+
+They play by the system clock rather than by frames, so all clocks stay in step whatever their frame rates. `Scene - Ball Drop` relies on that: select it during 23:59 and the ball lands at midnight.
+
+**Things that shouldn't be public**, such as birthday names, go in `/etc/hub75-clock/private/scenes` and `/etc/hub75-clock/private/themes` on the clock. Every update copies them back over the installed files. Make them with `node tools/scenes/bake.js --private DIR`, where `DIR/names.json` holds the names.
 
 ---
 
@@ -520,11 +539,12 @@ hub75-clock/
 ├── themes/                  Theme JSON
 ├── sprites/                 Sprite art JSON
 ├── sprite-animations/       Frame-by-frame sprite animations
+├── scenes/                  Pre-drawn scenes, made by tools/scenes
 ├── fonts/                   The two fonts the clock uses
 ├── scripts/
 │   ├── configure.sh         Configuration wizard
 │   └── update-clock.sh      Used by make update
-├── tools/                   LD2410 tuner
+├── tools/                   LD2410 tuner, scene drawing and baking
 ├── automations/             Optional Home Assistant examples
 ├── case/                    Printable enclosure
 └── docs/                    Themes, animations, wiring, Pi Zero W
