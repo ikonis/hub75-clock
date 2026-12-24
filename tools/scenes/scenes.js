@@ -708,16 +708,18 @@ Object.assign(S, {
     rect(5, 17, 7, 1, [150, 150, 150]); rect(7, 13, 3, 4, [255, 240, 140]); rect(6, 12, 5, 1, [235, 50, 45]); rect(7, 11, 3, 1, [235, 50, 45]); rect(3, 30, 11, 2, [130, 90, 60]);
     const b = 74 - mod(t * 2.4, 90); rect(b, 28, 7, 1, [180, 100, 50]); rect(b + 1, 29, 5, 1, [180, 100, 50]); rect(b + 3, 24, 1, 4, [180, 180, 180]); if (mod(t, 1.6) < .8) px(b + 3, 23, [255, 70, 50]);
   },
-  catsignal(t) { // somebody in town needs a cat
+  dogsignal(t) { // somebody in town needs a dog
     sky(...NIGHT); deck(t, 19, 7, 11, 1.2, 5, NFILL, NEDGE); deck(t, 11, 5, 8, 2, 23, NFILL, NEDGE);
     const cx = 41 + Math.sin(t * .4) * 5, on = mod(t, 23) > 1.2 || Math.floor(t * 9) % 2;
     if (on) {
       for (let y = 20; y < 27; y++) { const k = (27 - y) / 8, X = 20 + (cx - 20) * k * .72, w = .6 + k * 5; for (let i = -w; i <= w; i++) if ((Math.round(X + i) + y) % 2) px(X + i, y, [190, 175, 70]); }
       for (let j = -6; j <= 6; j++) for (let i = -10; i <= 10; i++) if (i * i / 100 + j * j / 37 <= 1) px(cx + i, 14 + j, [255, 235, 110]);
-      spr(['K.....K', 'KK...KK', 'KKKKKKK', 'KYKKKYK', 'KKKKKKK', '.KKKKK.', '..KKK..'], cx - 3, 11, { K: [0, 0, 0], Y: [255, 235, 110] });
+      spr(['K.......KK..', 'K......KKKK.', 'K......KKKKK', 'KKKKKKKKK...', '.KKKKKKKK...', '.KKKKKKKK...', '.K.K..K.K...'], cx - 5, 11, { K: [0, 0, 0] });
     }
     [[0, 7], [7, 4], [13, 5], [26, 3], [34, 6], [42, 4], [50, 8], [58, 5]].forEach(([x, h], i) => { rect(x, 32 - h, 8, h, [54, 50, 128]); for (let j = 1; j < h; j += 2) for (let k = 1; k < 7; k += 2) if (hash(i * 9 + j * 5 + k) > .5) px(x + k, 32 - h + j, [255, 200, 80]); });
-    spr(CATS.sit, 2, 19, { O: [255, 150, 50], G: mod(t, 4) < .2 ? [255, 150, 50] : [120, 255, 120] });
+    const wag = Math.floor(t * 5) % 2;
+    spr(['..OOO...', '.BOOKO..', '.BOOOOOK', '.B.OOO..', '..OWWO..', '.OOWWO..', '.OOOOO..'], 1, 18, { O: [230, 150, 60], B: [170, 90, 30], K: mod(t, 4) < .2 ? [230, 150, 60] : [40, 20, 60], W: [245, 240, 225] });
+    px(1, wag ? 22 : 23, [230, 150, 60]); px(wag ? 0 : 1, wag ? 21 : 22, [230, 150, 60]);
   },
   laundry(t) {
     sky(...NIGHT); stars(t, 14, 99); moon(50, 13, 5); grass(t * 2.5, [0, 36, 14], [10, 120, 50], 31);

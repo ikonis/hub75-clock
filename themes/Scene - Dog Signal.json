@@ -1,5 +1,5 @@
 {
-  "name": "Scene - Cat Signal",
+  "name": "Scene - Dog Signal",
   "description": "Pre-drawn scene, made by tools/scenes/bake.js",
   "background_type": "none",
   "colors": {
@@ -14,7 +14,7 @@
   "cameos": [
     {
       "name": "scene",
-      "scene": "catsignal"
+      "scene": "dogsignal"
     }
   ]
 }

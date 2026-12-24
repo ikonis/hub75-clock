@@ -26,7 +26,7 @@ const TITLES = {
   pollen: 'Pine Pollen', bluebonnets: 'Bluebonnets', roses: 'Tyler Roses', banner: 'Banner Plane',
   cardinal: 'Cardinal', longhorn: 'Longhorn', ducks: 'Duck Parade', mow: 'Mow Day', train: 'Freight Train',
   rex: 'T-Rex', bigfoot: 'Bigfoot', coyote: 'Coyote', raccoon: 'Trash Panda', bats: 'Bats',
-  sheep: 'Counting Sheep', sleepymoon: 'Sleepy Moon', lighthouse: 'Lighthouse', catsignal: 'Cat Signal', laundry: 'Runaway Laundry',
+  sheep: 'Counting Sheep', sleepymoon: 'Sleepy Moon', lighthouse: 'Lighthouse', dogsignal: 'Dog Signal', laundry: 'Runaway Laundry',
   trampoline: 'Flying Trampoline', powerout: 'Power Out', cloudshapes: 'Cloud Shapes', kite: 'Kite Day',
   launch: 'Rocket Launch', windowrain: 'Rainy Window', porch: 'Porch Light', bdcake: 'Cake',
   bdballoons: 'Name Balloons', bdparade: 'Critter Parade', nyewait: 'New Year Countdown',
