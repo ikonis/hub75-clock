@@ -31,10 +31,15 @@ const TITLES = {
   nyefireworks: 'New Year Eve Fireworks', nyedrop: 'Ball Drop', newyear: 'Happy New Year', peas: 'Black-Eyed Peas',
   hearts: 'Hearts', lovebirds: 'Love Birds', stpat: 'Pot of Gold', egghunt: 'Egg Hunt', smallflags: 'Small Flags',
   juneteenth: 'Juneteenth Flag', july4: 'Flag and Fireworks', grill: 'Backyard Grill', lawnchair: 'Lawn Chair',
+  zeve: 'Lunar New Year Eve',
   pumpkin: 'Jack-o-Lantern', witch: 'Witch', oldglory: 'Old Glory', turkeyrun: 'Turkey Run', pie: 'Pie',
 };
+for (const animal of ['Rat', 'Ox', 'Tiger', 'Rabbit', 'Dragon', 'Snake', 'Horse', 'Goat', 'Monkey', 'Rooster', 'Dog', 'Pig']) {
+  TITLES['z' + animal.toLowerCase()] = `Year of the ${animal}`;
+  TITLES['day' + animal.toLowerCase()] = `Lunar New Year (${animal})`;
+}
 const BIRTHDAYS = ['bdcake', 'bdballoons', 'bdparade'];
-const EXACT = { nyedrop: 120 };           // seconds; starts on an even minute, so no loop search
+const EXACT = { nyedrop: 120, zrooster: 20 }; // seconds that repeat exactly, so no loop search
 const differs = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 3) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
 
 // The scenes never repeat exactly. Look for the two moments, 20 to 60 seconds apart, that match best.

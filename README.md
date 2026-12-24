@@ -396,6 +396,7 @@ Sensors for disabled hardware (e.g. `veml7700_enabled: false`) are not registere
 | Topic | Payload |
 |---|---|
 | `clock/weather` | `{"low_temp": 68, "high_temp": 88, "condition": "TSTORM", "outdoor_temp": 64}` |
+| `clock/weather` | `{"lines": [{"text": "CLEAR"}, {"text": "GOAT羊", "color": "#FFC828"}]}` — for special days: the top row rolls through the temperature and these lines instead of the condition. `[]` turns it off. Chinese is limited to the characters in `fonts/clock-chinese-7x7.bdf` |
 | `clock/config` | `{"brightness": 40}` — brightness; additional config keys documented in `config.example.yaml` |
 | `{client_id}/theme/set` | Theme name string, e.g. `"Rainy Night"` — per-clock, uses `mqtt.client_id` from config |
 | `clock/alert` | `{"message": "Tornado Warning - County - until 4:45 PM", "expires": "2026-04-25T16:45:00-05:00"}` |

@@ -532,6 +532,125 @@ Object.assign(S, {
   pie(t) { sky([44, 18, 6], [80, 38, 10]); rect(0, 30, W, 2, [150, 95, 50]); for (let i = 0; i < 10; i++) { const y = 7 + mod(hash(i + 5) * 24 + t * (3 + hash(i) * 2), 23), x = mod(hash(i + 9) * 64 + Math.sin(t * 1.3 + i) * 4, 64), c = [TP.R, TP.O, TP.Y][i % 3], f = Math.floor(t * 3 + i) % 2; px(x, y, c); px(x + 1, y, c); px(x + f, y + 1, c); px(x + f, y - 1, c); } rect(17, 29, 28, 1, [200, 205, 215]); rect(18, 27, 26, 2, [235, 170, 80]); rect(20, 26, 22, 1, [215, 105, 25]); for (let i = 0; i < 9; i++) px(18 + i * 3, 26, [255, 205, 120]); disc(31, 24, 2, [250, 250, 245]); rect(29, 25, 5, 1, [250, 250, 245]); px(31, 21, [250, 250, 245]); for (let i = 0; i < 3; i++) for (let j = 0; j < 8; j++) { const a = mod(j - t * 4, 8) / 8; if (a < .75) px(24 + i * 7 + Math.sin(j * .9 + i * 2) * 1.2, 21 - j, [185 - j * 8, 180 - j * 8, 170 - j * 8]); } },
 });
 
+// ---- Lunar New Year ---------------------------------------------------------
+const RED = [225, 25, 20], GOLD = [255, 200, 40], REDSKY = [[64, 0, 10], [108, 14, 4]], INK = [[6, 4, 40], [40, 8, 60]];
+function lantern(x, y, t) {
+  const g = .75 + .25 * Math.sin(t * 3 + x), s = Math.round(Math.sin(t * 1.3 + x) * .6);
+  px(x + 2, y - 1, GOLD); rect(x + 1 + s, y, 3, 1, GOLD); rect(x + s, y + 1, 5, 3, [255 * g, 40 * g, 20]); px(x + 2 + s, y + 2, [255, 190, 70]); px(x + 1 + s, y + 2, [255, 110, 40]); px(x + 3 + s, y + 2, [255, 110, 40]); rect(x + 1 + s, y + 4, 3, 1, GOLD); px(x + 2 + s, y + 5, RED); px(x + 2 + s, y + 6, RED);
+}
+const lanterns = t => { [1, 58].forEach(x => lantern(x, 8, t)); };
+const floor = (c, hi) => { rect(0, 30, W, 2, c); for (let i = 0; i < 16; i++) px(hash(i + 60) * 64, 30, hi); };
+const hop = (t, sp, h) => Math.abs(Math.sin(t * sp)) * h;
+const cross = (t, sp, w, gap = 12) => mod(t * sp, W + w + gap) - w;
+const ZP = {
+  rat: { G: [150, 150, 170], L: [205, 205, 220], P: [255, 140, 160], K: [0, 0, 0], E: [190, 190, 205] },
+  ox: { B: [190, 95, 40], L: [225, 140, 80], H: [250, 240, 205], N: [255, 185, 160], K: [20, 5, 0], G: GOLD },
+  tiger: { O: [255, 140, 20], K: [15, 5, 0], W: [255, 245, 225], N: [255, 110, 120] },
+  rabbit: { W: [245, 245, 250], P: [255, 150, 175], K: [200, 0, 40], S: [190, 195, 215] },
+  horse: { B: [245, 125, 50], M: [255, 190, 60], K: [10, 0, 0], N: [235, 130, 80] },
+  goat: { W: [250, 245, 230], H: [230, 170, 70], K: [0, 0, 0], S: [205, 195, 175], B: [255, 255, 255], P: [255, 150, 150] },
+  monkey: { B: [215, 125, 45], F: [255, 220, 170], K: [0, 0, 0] },
+  rooster: { R: [255, 40, 30], Y: [255, 185, 40], K: [0, 0, 0], G: [20, 190, 120], T: [60, 120, 255], O: [255, 130, 20], W: [255, 235, 180] },
+  dog: { D: [235, 150, 60], W: [255, 240, 215], K: [0, 0, 0], R: RED },
+  pig: { P: [255, 150, 170], D: [235, 95, 125], K: [0, 0, 0], N: [255, 195, 205] },
+};
+const ZA = {
+  rat: ['..........EE.EE...', '..........EPEPE...', '....GGGGG.GGGGGG..', '..GGGGGGGGGGGKGGG.', '.GGGGGGGGGGGGGGGGP', '.GGGGGGGGGGGGGGG..', '.GGLLLLLLLGGLL....'],
+  ox: ['..............H.....H', '..............HH...HH', '...............HBBBH.', '..BBBBB..BBBBBBBBBBB.', '.BBBBBBBBBBBBBBKBBBKB', 'B.BBBBBBBBBBBBBBBBBB.', 'B.BBBBBBBBBBBBB.NNNN.', 'B.BBBBBBBBBBBGG.NKKN.', 'B.LBBBBBBBBBBG...NN..', '..LLLLBBBBBLL........'],
+  tiger: ['...............O....O', '...............OOOOOO', 'OK.............OKOOKO', '.O...KOOKOOKOOOOOKKOO', '.K..OKOOKOOKOOKWOOOOW', '.O.OOKOOKOOKOOKWWNNWW', '.KOOOKOOKOOKOOOOWKKW.', '...OOOOOOOOOOOOO.WW..', '...OOWWWWWWWWOOO.....'],
+  rabbit: ['.........WW..WW', '.........WP..WP', '.........WP.WP.', '.........WP.WP.', '.........WWWWW.', '...WWWWW.WWWKWW', '..WWWWWWWWWWWWP', '.WWWWWWWWWWPWW.', 'WWWWWWWWWWWWW..', 'WWWWWWWWWWW....', '.SWWWWSSWW.....'],
+  horse: ['................BB...', '..............MMBBB..', '.............MMBBKBB.', '............MMBBBBBBB', '...........MMBBBB.BNN', 'MM.BBBBBBBBMBBBB.....', 'MMMBBBBBBBBBBBBB.....', 'MM.BBBBBBBBBBBBB.....', 'M..BBBBBBBBBBBB......', '...BBBB...BBBB.......'],
+  goat: ['...........HHH....', '..........H.HHWW..', '..........H.HWWWW.', '............WWKWWP', '.WWWWWWWWWWWWWWWWW', 'WWWWWWWWWWWWWW.B..', '.WWWWWWWWWWWW..B..', '.WWWWWWWWWWWS.....', '.SWWWSSSWWWS......'],
+  monkey: ['...BBBB...', '..BBBBBB..', '.FBFFFFBF.', '.FBFKFKFF.', '..BFFFFF..', '...FKKF...', '..BBBBBB..', '.BBBFFBBB.', '.BBBFFBBB.', '..BBBBBB..'],
+  rooster: ['............RRR..', '...........RRRR..', 'TT.........YYYKY.', 'GTT........YYYYOO', 'GGTT......YYYRR..', 'GGTT.....YYYYRR..', '.GGTYYYYYYYYY....', '.GGYYWWWYYYYY....', '..GYYYWWWYYYY....', '....YYYYYYYY.....', '.....YYYYYY......'],
+  dog: ['..DD.........D...D.', '.D..D........DD.DD.', '.D...........DDDDD.', '..D.........DDKDKD.', '..DDDDDDDDDDDWWWWW.', '..DDDDDDDDDDDWWKWW.', '..DDDDDDDDDDRRWWW..', '..DDDWWWWDDWWR.....', '..DDWWWWWWWWW......'],
+  pig: ['..............D..D..', '....PPPPPPP..PPDPPD.', '..PPPPPPPPPPPPPPPPP.', 'D.PPPPPPPPPPPPKPPPNN', '.DPPPPPPPPPPPPPPPNDD', '..PPPPPPPPPPPPPPPNNN', '..PPPPPPPPPPPPPPPP..', '...PPPPPPPPPPPPPD...', '...PPPPPPPPPPPPP....'],
+};
+function legs(x, y, at, f, c, len = 2) { at.forEach((a, i) => { const s = (i + f) % 2 ? 1 : 0; rect(x + a + s, y, 2, len - (s && f ? 1 : 0), c); }); }
+function walk(id, x, y, t, at, c, len = 2, rate = 6) { spr(ZA[id], x, y, ZP[id]); legs(Math.round(x), Math.round(y) + ZA[id].length, at, Math.floor(t * rate) % 2, c, len); }
+const coin = (x, y, t) => { const w = Math.abs(Math.sin(t * 5)); if (w > .5) { disc(x, y, 1, GOLD); px(x, y, [150, 80, 0]); } else rect(x, y - 1, 1, 3, [255, 235, 140]); };
+function cracker(x, y0, y1, t, k = 0) {
+  px(x, y0 - 1, GOLD); const burn = mod(t * 2.2 + k * 5, 17), end = Math.min(y1, y1 - Math.max(0, burn - 3) * 1.6);
+  for (let y = y0; y < end; y++) { px(x - (y % 2), y, y % 4 < 2 ? RED : [255, 90, 40]); px(x + 1 - (y % 2), y, RED); }
+  if (burn > 3 && end > y0) { for (let i = 0; i < 9; i++) { const a = hash(i + Math.floor(t * 12)) * 6.28, r = hash(i * 3 + Math.floor(t * 12)) * 4; px(x + Math.cos(a) * r, end + Math.sin(a) * r, [GOLD, [255, 255, 220], [255, 120, 30]][i % 3]); } }
+}
+const BAMBOO = [1, 6, 14, 24, 37, 48, 56, 61];
+function bamboo(t, front) { BAMBOO.forEach((x, i) => { if ((i % 3 === 0) !== front) return; const c = front ? [50, 190, 70] : [10, 100, 45]; for (let y = 7; y < 31; y++) px(x, y, (y + i * 2) % 6 ? c : [190, 235, 110]); for (let k = 0; k < 3; k++) { const s = Math.sin(t + i) > 0 ? 1 : 0; px(x + 1, 9 + k * 7 + i % 3, c); px(x + 2, 9 + k * 7 + i % 3 + s, c); } }); }
+const BOUNCE = ['.OO.....OO..', '.OKO...OKO..', '..OOKOKOOO..', '.OOOOKOOOOO.', '.OOKOOOKOOO.', '.OWWWNWWWOO.', '..WKWWWKWO..', '..OWKKKWOO..', '.KOWWWWOOK..', '.OOWWWWOOO..', '.KOWWWWOOK..', '..OOWWOOO...', '..OO..OOO...'];
+// Two of them. Facing right; flap lifts the wing.
+const BIRD = ['TT.......RRR...', 'GTT......RRRR..', 'GGTT.....BBKB..', '.GGT.....BBBBOO', '.GGBBB..BBBRR..', '..BBBBBBBBBR...', '..BBBBBBBBB....', '...BBBBBBBB....', '....BBBBBB.....'];
+const HE = { T: [40, 200, 255], G: [20, 200, 110], R: [255, 40, 40], B: [255, 160, 40], K: [0, 0, 0], O: [255, 230, 80], W: [255, 110, 30] };
+const SHE = { T: [255, 190, 210], G: [255, 235, 225], R: [255, 50, 90], B: [255, 245, 230], K: [0, 0, 0], O: [255, 170, 40], W: [255, 180, 205] };
+function bird(x, y, p, flip, flap, step) {
+  spr(BIRD, x, y, p, flip); const wx = Math.round(x) + (flip ? 7 : 3); y = Math.round(y); if (flap) { rect(wx, y + 2, 4, 2, p.W); rect(wx + 1, y + 4, 3, 1, p.W); } else { rect(wx, y + 5, 5, 2, p.W); }
+  const l = Math.round(x) + (flip ? 6 : 5); rect(l + (step ? 1 : 0), y + 9, 1, 30 - y - 9, p.O); rect(l + 3 - (step ? 1 : 0), y + 9, 1, 30 - y - 9, p.O);
+}
+Object.assign(S, {
+  zrat(t) { sky(...INK); lanterns(t); floor([90, 45, 15], [150, 90, 40]); const x = cross(t, 9, 26), y = 22; for (let i = 0; i < 9; i++) px(x - i, y + 5 - Math.round(Math.sin(i * .6 + t * 5) + i * .25), [255, 140, 160]); walk('rat', x, y, t, [3, 6, 12, 15], [255, 140, 160], 2, 10); disc(x + 20, y + 2, 2, [255, 140, 10]); px(x + 20, y - 1, [40, 200, 60]); px(x + 19, y + 1, [255, 200, 90]); },
+  zox(t) { sky([20, 60, 90], [120, 90, 30]); for (let i = 0; i < 9; i++) disc(i * 8, 20 + Math.round(2 * Math.sin(i * 1.7)), 3, [16, 80, 40]); rect(0, 24, W, 8, [20, 70, 90]); for (let r = 0; r < 3; r++) for (let i = 0; i < 16; i++) { const x = i * 4 + r * 2, y = 25 + r * 3; if (Math.sin(t * 2 + i + r) > .5) px(x + 2, y, [120, 200, 230]); px(x, y, [90, 230, 70]); px(x, y - 1, [60, 190, 60]); } const x = cross(t, 5, 21); walk('ox', x, 18, t, [2, 5, 10, 13], [130, 60, 25], 3, 3); },
+  ztiger(t) {
+    sky([0, 26, 20], [6, 60, 30]); bamboo(t, false); rect(0, 30, W, 2, [20, 110, 40]);
+    const q = mod(t, 22);
+    if (q < 7) walk('tiger', -22 + q * 13, 19, t, [3, 6, 11, 14], [255, 140, 20], 2, 7);   // strolls through like a proper tiger
+    else { // then comes back bouncing on its tail
+      const k = (q - 7) * 1.25, b = k - Math.floor(k), h = Math.sin(b * 3.14) * 8, squash = b < .12 || b > .88 ? 1 : 0, x = Math.round(66 - (q - 7) * 5.6), y = Math.round(14 - h + squash * 2), base = y + 13, len = Math.min(30, base + 5 - squash * 2) - base;
+      for (let i = 0; i <= len; i++) { const w = i % 2 ? 1 : -1; rect(x + 5 + w, base + i, 2, 1, i % 4 < 2 ? [255, 140, 20] : [90, 40, 0]); }
+      spr(BOUNCE, x, y, ZP.tiger, true); const arm = Math.sin(b * 3.14) > .5 ? -2 : 0; rect(x - 2, y + 7 + arm, 3, 2, [255, 140, 20]); rect(x + 11, y + 7 + arm, 3, 2, [255, 140, 20]);
+      if (h < 1.5) [-3, 13].forEach((i, j) => px(x + i + (j ? 1 : -1), 29, [190, 235, 110]));
+    }
+    bamboo(t, true);
+  },
+  zrabbit(t) { sky(...INK); stars(t, 14, 3); disc(32, 20, 12, (x, y) => mix([255, 240, 190], [225, 190, 110], Math.hypot(x, y) / 13)); floor([20, 70, 60], [60, 170, 120]); const x = cross(t, 10, 15), h = hop(t, 3.2, 7); spr(ZA.rabbit, x, 20 - h, ZP.rabbit); rect(x + 1, 30 - h + (h < 1 ? 0 : 1), 4, 1, [245, 245, 250]); for (let i = 0; i < 5; i++) { const fx = 5 + i * 13; px(fx, 29, [255, 130, 170]); px(fx - 1, 28, [255, 130, 170]); px(fx + 1, 28, [255, 130, 170]); px(fx, 28, GOLD); } },
+  zdragon(t) {
+    sky([50, 0, 20], [120, 20, 10]); for (let i = 0; i < 5; i++) { const cx = mod(i * 17 - t * 4, 76) - 6, cy = 11 + (i % 3) * 8; rect(cx, cy, 7, 1, [190, 80, 50]); rect(cx + 2, cy - 1, 4, 1, [190, 80, 50]); }
+    const at = s => { const u = s * .11; return [mod(s, 124) - 24, 19 + Math.sin(u) * 6.5 + Math.sin(u * .43) * 2]; }, s0 = t * 14;
+    for (let i = 46; i > 0; i--) { const [x, y] = at(s0 - i), r = i > 38 ? 1 : 2; if (x > at(s0)[0] + 2) continue; for (let d = -r; d <= r; d++) px(x, y + d, d === r ? [255, 210, 70] : i % 4 < 2 ? [20, 190, 80] : [50, 235, 110]); if (i % 4 === 0) px(x, y - r - 1, [255, 60, 30]); if (i === 14 || i === 32) { px(x, y + r + 1, GOLD); px(x + 1, y + r + 2, GOLD); px(x - 1, y + r + 2, GOLD); } }
+    const [x, y] = at(s0), bite = Math.sin(t * 5) > 0 ? 1 : 0;
+    spr(['..HH..HH.....', '...HH..HH....', 'R..RGGGGG....', 'RRRGGGWWKGG..', '.RGGGGWWGGGGG', 'RRGGGGGGGGGNG', '.RGGGGGGGGGGG', 'RRGGWEWEWEW..'], x - 4, y - 6, { H: GOLD, G: [40, 220, 100], R: [255, 80, 30], W: [255, 255, 255], K: [0, 0, 0], N: [10, 90, 40], E: [200, 20, 20] }); rect(x - 2, y + 2 + bite, 9, 1, [40, 220, 100]); rect(x - 2, y + 3 + bite, 7, 1, GOLD);
+    for (let i = 0; i < 5; i++) px(x + 9 + i * .6, y - 1 - i * .5 + Math.sin(t * 6 + i), [255, 210, 70]);
+    const px0 = x + 17, py = 18 + Math.sin(t * 2.4) * 5; disc(px0, py, 2, [255, 245, 200]); px(px0 - 1, py - 1, [255, 255, 255]); for (let i = 0; i < 4; i++) px(px0 + Math.cos(t * 6 + i * 1.57) * 4, py + Math.sin(t * 6 + i * 1.57) * 4, [255, 120, 40]);
+  },
+  zsnake(t) {
+    sky([30, 8, 60], [90, 20, 50]); for (let i = 0; i < 7; i++) { const bx = i * 10 + 1, by = 9 + (i * 5) % 4; px(bx, by, [255, 120, 160]); px(bx + 1, by + 1, [255, 170, 195]); px(bx - 1, by + 1, [255, 120, 160]); rect(bx - 2, by + 2, 9, 1, [110, 60, 40]); } floor([70, 40, 20], [150, 100, 50]);
+    const s0 = mod(t * 9, 108) - 4; for (let i = 38; i >= 0; i--) { const x = s0 - i, y = 26 + Math.sin((x) * .36) * 2.6, r = i > 32 ? 0 : 1; for (let d = -r; d <= r + (i < 30 ? 1 : 0); d++) px(x, y + d, i % 6 < 2 ? GOLD : i % 6 < 3 ? [180, 60, 20] : [50, 220, 90]); }
+    const y = Math.round(25 + Math.sin(s0 * .36) * 2.6 - 2); rect(s0, y, 6, 4, [50, 220, 90]); rect(s0 + 6, y + 1, 1, 2, [50, 220, 90]); px(s0 + 4, y + 1, [0, 0, 0]); px(s0 + 4, y, [255, 240, 90]); if (mod(t, 1.6) < .8) { rect(s0 + 7, y + 2, 2, 1, [255, 50, 50]); px(s0 + 9, y + 1, [255, 50, 50]); px(s0 + 9, y + 3, [255, 50, 50]); }
+  },
+  zhorse(t) { sky([78, 6, 24], [110, 52, 4]); disc(48, 21, 6, [255, 210, 70]); for (let i = 0; i < W; i++) { const h = 25 - Math.round(3 * Math.abs(Math.sin(i * .11 + 1))); rect(i, h, 1, 31 - h, [70, 14, 20]); } rect(0, 30, W, 2, [150, 80, 20]); const x = cross(t, 24, 21, 30), f = mod(Math.floor(t * 9), 4), y = 17 - [0, 1, 2, 1][f]; spr(ZA.horse, x, y, ZP.horse); const c = [245, 125, 50], b = y + 10; if (f < 2) { rect(x + 1, b, 3, 1, c); px(x, b + 1, c); px(x - 1, b + 2, c); rect(x + 13, b, 3, 1, c); px(x + 16, b + 1, c); px(x + 17, b + 2, c); } else { rect(x + 5, b, 1, 2, c); px(x + 6, b + 2, c); rect(x + 10, b, 1, 2, c); px(x + 9, b + 2, c); } for (let i = 0; i < 10; i++) { const a = mod(t * 2 + i * .1, 1); px(x - 2 - a * 14 - i % 3, 30 - a * 5 * hash(i), [230, 170, 90]); } },
+  zgoat(t) { sky([4, 34, 104], [40, 84, 108]); const R = [[2, 27], [17, 24], [34, 27], [50, 23]]; for (let i = 0; i < W; i++) { const y = 30 - 3 * Math.abs(Math.sin(i * .3)); rect(i, y, 1, 32 - y, [40, 130, 60]); } R.forEach(([x, y]) => { rect(x, y, 11, 32 - y, [84, 76, 92]); rect(x, y, 11, 1, [190, 185, 200]); }); const q = mod(t * .7, 6), k = Math.floor(q), a = Math.min(1, (q - k) * 2.2), P = [[-20, 27], ...R, [70, 24], [-20, 27]], A = P[k], B = P[k + 1] || A, x = A[0] + (B[0] - A[0]) * a - 3, y = A[1] + (B[1] - A[1]) * a - 11 - Math.sin(a * 3.14) * 6; if (k < 5) { spr(ZA.goat, x, y, ZP.goat); [2, 4, 9, 11].forEach(i => rect(x + i, y + 9, 1, 2, [205, 195, 175])); } },
+  zmonkey(t) { sky(...INK); for (let i = 0; i < W; i++) px(i, 8 + Math.round(1.5 * Math.sin((i % 16) / 16 * 3.14)), [170, 100, 30]); [6, 22, 38, 54].forEach(x => lantern(x, 10, t)); floor([80, 30, 10], [170, 90, 30]); const q = t * 1.1, k = Math.floor(q), a = q - k, n = mod(k, 7), x0 = -10 + n * 12, s = Math.sin((a - .5) * 3.14), hx = x0 + a * 12, x = hx - 5 + s * 4, y = 18 - Math.abs(s) * 2; for (let i = 0; i < 9; i++) px(hx + (x + 5 - hx) * i / 8, 9 + (y - 9) * i / 8, [215, 125, 45]); spr(ZA.monkey, x, y, ZP.monkey); for (let i = 0; i < 6; i++) px(x - i * .8 + 1, y + 9 + Math.sin(i * .8) * 2, [215, 125, 45]); rect(x + 9, y + 5, 1, 3, [215, 125, 45]); disc(x + 11, y + 4, 1, [255, 120, 140]); px(x + 11, y + 2, [60, 200, 80]); },
+  zrooster(t) {
+    sky(...REDSKY); lanterns(t); floor([90, 40, 10], [200, 120, 40]);
+    const q = mod(t, 20), beat = Math.floor(t * 4) % 2, meet = Math.min(1, q / 4), dance = q > 4 && q < 9 || q > 14.5, kiss = q >= 9 && q < 11, gone = q > 18.4 ? (q - 18.4) * 24 : 0;
+    const d = (dance ? beat : 0), step = q < 4 || gone ? Math.floor(t * 8) % 2 : 0, ax = -16 + 24 * meet - gone + (kiss ? 1 : 0), bx = 64 - 25 * meet + gone - (kiss ? 1 : 0);
+    bird(ax, 18 - d, HE, false, dance && beat, step); bird(bx, 18 - (dance ? 1 - beat : 0), SHE, true, dance && !beat, step);
+    if (kiss || q > 11 && q < 12) { const a = q - 9, hy = 17 - a * 2.6; spr(['X.X', 'XXX', '.X.'], 31, hy, { X: [255, 60, 110] }); spr(['X.X', 'XXX', '.X.'], 26 - a, hy + 4, { X: [255, 130, 170] }); spr(['X.X', 'XXX', '.X.'], 36 + a, hy + 3, { X: [255, 130, 170] }); }
+    if (q > 11 && q < 14) { const w = q > 12.2 ? Math.round(Math.sin(t * 22) * .8) : 0; rect(30 + w, 25, 5, 5, [255, 250, 230]); rect(31 + w, 24, 3, 1, [255, 250, 230]); if (q > 12.8) { px(30 + w, 26, [90, 50, 20]); px(31 + w, 27, [90, 50, 20]); px(32 + w, 26, [90, 50, 20]); px(33 + w, 27, [90, 50, 20]); px(34 + w, 26, [90, 50, 20]); } }
+    if (q >= 14) { const h = gone ? hop(t, 9, 2) : beat * 2; spr(['.RR..', '.YYY.', '.KYKO', 'YYYYY', '.YYY.', '.O.O.'], 30 - gone * .8, 24 - h, { Y: [255, 230, 60], K: [0, 0, 0], O: [255, 140, 30], R: RED }); if (q < 16.5) { burst(20, 13, (q - 14) / 1.6, GOLD, 10); burst(46, 13, (q - 14.5) / 1.6, [255, 70, 90], 10); } confetti(t, 12, 5); }
+  },
+  zdog(t) { sky(...REDSKY); lanterns(t); floor([90, 40, 10], [200, 120, 40]); const x = cross(t, 13, 19, 16), h = hop(t, 6, 2); spr(ZA.dog, x, 20 - h, ZP.dog); legs(Math.round(x), 29 - Math.round(h), [3, 6, 10, 13], Math.floor(t * 10) % 2, [255, 240, 215], 2); const bx = x + 25, by = 27 - hop(t, 4, 9); rect(bx, by, 2, 4, RED); px(bx, by - 1, GOLD); for (let i = 0; i < 6; i++) { const a = hash(i + Math.floor(t * 14)) * 6.28; px(bx + Math.cos(a) * 3, by - 2 + Math.sin(a) * 3, i % 2 ? GOLD : [255, 255, 220]); } },
+  zpig(t) { sky(...REDSKY); for (let i = 0; i < 9; i++) coin(4 + mod(i * 23, 58), 7 + mod(hash(i) * 26 + t * (6 + i % 3), 26), t + i); floor([120, 60, 10], GOLD); for (let i = 0; i < 9; i++) { rect(i * 8 - 1, 30, 5, 2, GOLD); rect(i * 8, 29, 3, 1, [255, 235, 140]); } const x = cross(t, 7, 20), y = 19 - hop(t, 5, 1); walk('pig', x, y, t, [4, 7, 12, 15], [235, 95, 125], 2, 6); },
+  zeve(t) { sky([4, 2, 34], [46, 6, 44]); stars(t, 10, 9); for (let i = 0; i < 9; i++) { const y = 34 - mod(t * (2.2 + hash(i) * 1.6) + hash(i + 4) * 34, 34), x = 3 + i * 7 + Math.sin(t * .7 + i) * 2; rect(x, y, 4, 3, [255, 120, 20]); rect(x + 1, y + 1, 2, 2, [255, 220, 90]); rect(x + 1, y + 3, 2, 1, [255, 60, 20]); } for (let i = 0; i < W; i++) { const h = 28 + (i % 13 < 2 || i % 13 > 10 ? 0 : 1); rect(i, h, 1, 32 - h, [70, 10, 14]); } for (let i = 0; i < 6; i++) rect(4 + i * 11, 30, 2, 1, Math.sin(t + i * 3) > -.8 ? [255, 200, 80] : [120, 60, 20]); },
+});
+// New Year's Day: the year's animal dances between two strings of firecrackers.
+const FEET = { rat: [3, 12, 'P', 2], ox: [2, 11, 'B', 3], tiger: [3, 12, 'O', 2], rabbit: [2, 8, 'W', 1], horse: [4, 11, 'B', 3], goat: [2, 10, 'S', 2], monkey: [2, 6, 'B', 2], dog: [3, 11, 'W', 2], pig: [4, 12, 'D', 2] };
+function festive(t) {
+  for (let i = 0; i < 12; i++) { const y = 7 + mod(hash(i) * 25 + t * 5, 24); px(mod(hash(i + 9) * 64 + Math.sin(t * 2 + i) * 2, 64), y, i % 2 ? GOLD : [255, 60, 40]); }
+  cracker(3, 9, 27, t); cracker(60, 9, 27, t, 1.7);
+}
+function dancer(id, t) {
+  const art = ZA[id], w = art[0].length, [a, b, c, len] = FEET[id], left = Math.cos(t * .5) < 0, h = Math.round(hop(t, 5, 3)), step = Math.floor(t * 8) % 2;
+  const x = Math.round(32 + Math.sin(t * .5) * 20 - w / 2), foot = 30 - len - h;
+  spr(art, x, foot - art.length, ZP[id], left);
+  [a, b].forEach((f, i) => { const at = left ? w - f - 2 : f; rect(x + at, foot, 2, len - (i === step ? 1 : 0) || 1, ZP[id][c]); });
+}
+for (const id of Object.keys(FEET)) S['day' + id] = t => { sky(...REDSKY); fireworks(t, 2); floor([120, 20, 10], GOLD); festive(t); dancer(id, t); };
+S.dayrooster = t => {
+  sky(...REDSKY); fireworks(t, 2); floor([120, 20, 10], GOLD); festive(t);
+  const beat = Math.floor(t * 4) % 2, s = Math.round(Math.sin(t * .8) * 5);
+  bird(12 + s, 18 - beat, HE, false, beat, 0); bird(37 + s, 17 + beat, SHE, true, !beat, 0);
+};
+for (const id of ['dragon', 'snake']) S['day' + id] = t => { S['z' + id](t); fireworks(t, 1); festive(t); };
+
 // ---- entry point -----------------------------------------------------------
 const NOON = DAY.map(c => [...c]), DUSK = [[40, 16, 84], [112, 52, 24]];
 export function draw(id, t, dusk = false) {

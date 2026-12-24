@@ -304,6 +304,7 @@ struct ClockState {
     std::string lowTemp       = "--";
     std::string highTemp      = "--";
     std::string condition     = "CLEAR";
+    std::vector<TopRow::Line> topLines;  // for special days, normally empty
     std::optional<int> outdoorTemp;      // empty when Home Assistant has no reading
     int         tempTrend     = 0;       // 1 rising, -1 falling, 0 steady or unknown
     std::time_t tempSentAt    = 0;
@@ -386,7 +387,8 @@ static void drawBanner(
     const ClockState& state,
     const WeatherAnimator& animator,
     const json& cfg,
-    rgb_matrix::Font& font)
+    rgb_matrix::Font& font,
+    const rgb_matrix::Font* chinese)
 {
     const int BANNER_TOP    = 1;
     const int BANNER_BOTTOM = 7;
@@ -419,6 +421,7 @@ static void drawBanner(
     row.low       = state.lowTemp;
     row.high      = state.highTemp;
     row.condition = displayCondition(state.condition);
+    row.lines     = state.topLines;
     // Home Assistant sends the weather every 15 minutes, so older than this means it stopped.
     constexpr std::time_t TEMP_STALE_S = 45 * 60;
     if (state.outdoorTemp && std::time(nullptr) - state.tempSentAt <= TEMP_STALE_S) {
@@ -430,7 +433,7 @@ static void drawBanner(
     row.conditionColor   = resolveTextColor("condition", animator, cfg);
     row.temperatureColor = rgb_matrix::Color(0, 255, 0);
 
-    drawTopRow(canvas, font, FONT_W, baseline, row, steadySeconds());
+    drawTopRow(canvas, font, FONT_W, baseline, row, steadySeconds(), chinese);
 }
 
 // ── Time draw ─────────────────────────────────────────────────────────────────
@@ -811,6 +814,22 @@ static void mqttOnMessage(mosquitto* mosq, void* obj,
                 ctx->clockState->tempSentAt = payload.contains("sent") && payload["sent"].is_number()
                     ? static_cast<std::time_t>(payload["sent"].get<double>()) : std::time(nullptr);
             }
+            // Without the key nothing changes. An empty list goes back to the condition.
+            if (payload.contains("lines")) {
+                std::vector<TopRow::Line> lines;
+                if (payload["lines"].is_array()) {
+                    for (const auto& item : payload["lines"]) {
+                        if (!item.is_object() || !item.contains("text") || !item["text"].is_string()) continue;
+                        const std::string text = item["text"].get<std::string>();
+                        if (text.empty() || lines.size() == 8) continue;
+                        unsigned r = 0x90, g = 0x90, b = 0x90;
+                        if (item.contains("color") && item["color"].is_string())
+                            std::sscanf(item["color"].get<std::string>().c_str(), "#%2x%2x%2x", &r, &g, &b);
+                        lines.push_back({text, rgb_matrix::Color(r, g, b)});
+                    }
+                }
+                ctx->clockState->topLines = std::move(lines);
+            }
             if (payload.contains("condition")) {
                 std::string c = payload["condition"].get<std::string>();
                 for (auto& ch : c)
@@ -972,6 +991,12 @@ int main(int argc, char* argv[]) {
         std::cerr << "[init] Failed to load banner font: " << bannerPath << "\n";
     if (!fontTime.LoadFont(timePath.c_str()))
         std::cerr << "[init] Failed to load time font: " << timePath << "\n";
+    // Only needed for the extra lines on special days. Without it the row stays as usual.
+    const std::string chinesePath = fontsDir + "/clock-chinese-7x7.bdf";
+    rgb_matrix::Font fontChinese;
+    const bool haveChinese = fontChinese.LoadFont(chinesePath.c_str());
+    if (!haveChinese)
+        std::cerr << "[init] Failed to load Chinese font: " << chinesePath << "\n";
 
     // ── Theme loader ──────────────────────────────────────────────────────
     std::string themesDir = cfg["themes"].value("themes_dir", "/etc/hub75-clock/themes");
@@ -1106,7 +1131,7 @@ int main(int argc, char* argv[]) {
             std::lock_guard<std::mutex> lk(animMtx);
             animator.update();
             animator.draw(canvas);
-            drawBanner(canvas, clockState, animator, cfg, fontBanner);
+            drawBanner(canvas, clockState, animator, cfg, fontBanner, haveChinese ? &fontChinese : nullptr);
             drawTime(canvas, animator, cfg, fontTime);
         }
         canvas = matrix->SwapOnVSync(canvas);
