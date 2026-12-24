@@ -15,6 +15,22 @@
     {
       "name": "scene",
       "scene": "fireflies"
+    },
+    {
+      "name": "visitors",
+      "clips": [
+        "ufocow",
+        "ufoman",
+        "ufoback",
+        "nightjet",
+        "searchlight",
+        "satellite",
+        "comet",
+        "astronaut",
+        "batswarm",
+        "rocket"
+      ],
+      "never_mirrored": []
     }
   ]
 }

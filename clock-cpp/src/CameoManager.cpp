@@ -20,6 +20,7 @@ extern "C" std::unique_ptr<Animation> create_ghost(int, int, const nlohmann::jso
 extern "C" std::unique_ptr<Animation> create_hot_air_balloon(int, int, const nlohmann::json&, WeatherAnimator*);
 extern "C" std::unique_ptr<Animation> create_jack_o_lantern(int, int, const nlohmann::json&, WeatherAnimator*);
 extern "C" std::unique_ptr<Animation> create_layers(int, int, const nlohmann::json&, WeatherAnimator*);
+extern "C" std::unique_ptr<Animation> create_visitors(int, int, const nlohmann::json&, WeatherAnimator*);
 extern "C" std::unique_ptr<Animation> create_meteor(int, int, const nlohmann::json&, WeatherAnimator*);
 extern "C" std::unique_ptr<Animation> create_rainbow(int, int, const nlohmann::json&, WeatherAnimator*);
 extern "C" std::unique_ptr<Animation> create_rocket(int, int, const nlohmann::json&, WeatherAnimator*);
@@ -76,6 +77,7 @@ void CameoManager::loadPlugins() {
         { "hot_air_balloon", "foreground", false, create_hot_air_balloon },
         { "jack_o_lantern",  "foreground", false, create_jack_o_lantern  },
         { "layers",          "foreground", true,  create_layers          },
+        { "visitors",        "foreground", true,  create_visitors        },
         { "meteor",          "celestial",  false, create_meteor          },
         { "rainbow",         "foreground", false, create_rainbow         },
         { "rocket",          "foreground", false, create_rocket          },

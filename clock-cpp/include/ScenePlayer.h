@@ -73,6 +73,7 @@ public:
     }
 
     void clear() { _frames.clear(); _shown = NONE; }
+    long long milliseconds() const { return static_cast<long long>(_frames.size()) * 1000 / _fps; }
     bool ready() const { return _shown != NONE; }
 
     // Moves to the frame for this moment, in milliseconds.

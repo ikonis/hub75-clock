@@ -2,7 +2,8 @@
 // bake.js turns them into the files the clock plays.
 //
 // At brightness 1 the panel shows nothing for a channel below 113, so whatever has to stay
-// visible in a dark room needs at least one channel above that.
+// visible in a dark room needs at least one channel above that. At brightness 2 the limit is 57.
+// Grey is the trap: clouds at night are deep blue instead, with a pale moonlit edge.
 import { FONTS } from './font.js';
 
 // Filled in from a private file. Names never belong in this repo.
@@ -24,7 +25,9 @@ const rect = (x, y, w, h, c) => { for (let j = 0; j < h; j++) for (let i = 0; i 
 const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const mod = (a, b) => ((a % b) + b) % b;
-let sky = (a, b) => { for (let y = TOP; y < H; y++) rect(0, y, W, 1, mix(a, b, (y - TOP) / 24)); };
+let nite = false; // drawing the night version of a scene
+const N = (day, night) => nite ? night : day;
+let sky = (a, b) => { if (nite) a = b = [2, 2, 28]; for (let y = TOP; y < H; y++) rect(0, y, W, 1, mix(a, b, (y - TOP) / 24)); };
 const spr = (art, x, y, pal, flip) => art.forEach((r, j) => {
   for (let i = 0; i < r.length; i++) { const c = pal[r[flip ? r.length - 1 - i : i]]; if (c) px(Math.round(x) + i, Math.round(y) + j, c); }
 });
@@ -65,11 +68,18 @@ const PUFF = {
   mid: ['....WWW....', '.WWWWWWWW..', 'WWWWWWWWWWW', 'GGWWWGGWWGG', '.GGGGGGGGG.'],
   sml: ['..WWW...', '.WWWWWW.', 'WWWWWWWW', '.GGGGGG.'],
 };
-const DP = { W: [205, 210, 225], G: [118, 126, 152] }, NP = { W: [122, 128, 152], G: [62, 66, 88] };
-const drift = (art, y, speed, phase, span, t, pal) => spr(art, mod(phase + t * speed, span) - art[0].length, y, pal);
+const DP = { W: [205, 210, 225], G: [118, 126, 152] }, NP = { E: [135, 145, 245], W: [30, 34, 132], G: [22, 26, 124] };
+const NFILL = NP.W, NEDGE = NP.E;
+PUFF.huge = ['........WWWWW.............', '.....WWWWWWWWWW..WWWW.....', '...WWWWWWWWWWWWWWWWWWWW...', '.WWWWWWWWWWWWWWWWWWWWWWWW.', 'WWWWWWWWWWWWWWWWWWWWWWWWWW', 'GGWWWWWWGGGWWWWWGGWWWWWGGG', '.GGGGGGGGGGGGGGGGGGGGGGGG.'];
+// A palette with E gives the top of the shape a lit edge.
+const drift = (art, y, speed, phase, span, t, pal) => {
+  const x = mod(phase + t * speed, span) - art[0].length; spr(art, x, y, pal);
+  if (pal.E) for (let i = 0; i < art[0].length; i++) { const j = art.findIndex(r => r[i] !== '.'); if (j >= 0) px(Math.round(x) + i, y + j, pal.E); }
+};
 
 // Scalloped cloud deck: filled from the top down to a bumpy lower edge.
 function deck(t, bottom, r, gap, speed, seed, fill, edge) {
+  if (nite && fill[2] < 113) { fill = NFILL; edge = NEDGE; }
   const s = t * speed;
   for (let x = 0; x < W; x++) {
     let yb = -9;
@@ -147,6 +157,13 @@ function overcast(t, glow) {
   packed(t, 7, 6, 8, 1.2, 3, [128, 130, 134], [84, 88, 96], [56, 60, 68]); lit(7, 32, 17, .75);
   packed(t, 15, 6, 8, 2, 11, [140, 142, 146], [80, 84, 92], [48, 52, 60]);  lit(12, 32, 13, .3);
   packed(t, 24, 6, 9, 3, 29, [120, 122, 126], [66, 70, 78], [40, 44, 52]);
+}
+function nightstorm(t, s, seed, x0, span, trees) {
+  rect(0, TOP, W, H - TOP, s.k > .4 ? [10, 10, 126] : [2, 2, 28]);
+  deck(t, 12, 5, 8, 3, 9, s.k > .4 ? [70, 74, 200] : NFILL, s.k > .4 ? [235, 235, 255] : NEDGE);
+  if (s.bolt) bolt(s.n * seed, x0 + hash(s.n) * span, 27, [255, 255, 235]);
+  if (trees) trees();
+  rain(t, 20, RAINC, .4, 30);
 }
 function hotSky(t) { sky([92, 20, 0], [110, 50, 0]); }
 
@@ -231,27 +248,31 @@ export const S = {
       px(X, Y, c); px(X - 1, Y + (f ? -1 : 0), c); px(X + 1, Y + (f ? -1 : 0), c);
     });
   },
-  moonpeek(t) {
-    sky(...NIGHT); stars(t, 22, 21); moon(51, 11, 4);
-    drift(PUFF.big, 9, 2.4, 34, 100, t, NP); drift(PUFF.sml, 24, 1.5, 18, 82, t, NP);
+  moonpeek(t) { // a big moon that the clouds keep hiding
+    sky(...NIGHT); stars(t, 22, 21); moon(47, 14, 6);
+    [[1, -3], [-2, 1], [3, 2]].forEach(([a, b]) => { px(47 + a, 14 + b, [170, 170, 125]); px(48 + a, 14 + b, [170, 170, 125]); });
+    drift(PUFF.huge, 12, 3.2, 40, 120, t, NP); drift(PUFF.big, 8, 2.1, 96, 120, t, NP); drift(PUFF.mid, 24, 2.6, 18, 90, t, NP);
   },
   greylid(t) { overcast(t, false); },
   dimglow(t) { overcast(t, true); },
-  nightlid(t) {
-    rect(0, 7, W, 25, [20, 22, 32]);
-    packed(t, 7, 6, 8, .9, 3, [116, 118, 124], [46, 48, 55], [24, 26, 38]);
-    packed(t, 15, 6, 8, 1.5, 11, [122, 124, 130], [42, 44, 54], [20, 22, 34]);
-    packed(t, 24, 6, 9, 2.2, 29, [114, 116, 122], [36, 38, 50], [16, 18, 28]);
+  nightlid(t) { // a sleeping street under a low deck of cloud
+    sky(...NIGHT); deck(t, 15, 6, 9, 1.4, 5, NFILL, NEDGE); deck(t, 10, 5, 8, 2.4, 23, [22, 26, 124], [100, 110, 215]);
+    [[2, 8], [17, 7], [35, 9], [51, 8]].forEach(([x, w], i) => {
+      const h = 5 + i % 2; for (let j = 0; j < 3; j++) rect(x - 1 + j, 31 - h - j, w + 2 - j * 2, 1, [170, 50, 40]);
+      rect(x, 32 - h, w, h, [70, 60, 130]);
+      for (let k = 0; k < 2; k++) { const on = hash(Math.floor(t / 7 + hash(i * 2 + k) * 7) * 13 + i * 5 + k) > .35; rect(x + 1 + k * (w - 4), 33 - h + 1, 2, 2, on ? [255, 205, 80] : [30, 30, 60]); }
+    });
+    const x = mod(t * 14, 150) - 20; rect(x, 30, 5, 1, [230, 60, 50]); rect(x + 1, 29, 3, 1, [230, 60, 50]); px(x + 5, 30, [255, 240, 150]); px(x + 7, 30, [200, 180, 90]); px(x + 9, 30, [150, 130, 60]); px(x, 31, [130, 130, 130]); px(x + 4, 31, [130, 130, 130]);
   },
 
   puddles(t) {
     sky([14, 20, 34], [8, 14, 28]); deck(t, 11, 5, 8, 2, 7, [48, 52, 64], [128, 134, 150]);
-    rain(t, 26, RAINC, .2, 30); rect(0, 29, W, 3, [16, 34, 70]);
+    rain(t, 26, RAINC, .2, 30); rect(0, 29, W, 3, N([16, 34, 70], [0, 50, 130]));
     for (let i = 0; i < 9; i++) { const c = 1.1 + hash(i) * .8, n = Math.floor((t + i) / c); ripple(Math.floor(hash(n * 5 + i) * 62), 29 + (i + n) % 3, ((t + i) % c) / .8, [170, 210, 255]); }
   },
   frog(t) {
     sky([14, 20, 34], [8, 14, 28]); deck(t, 11, 5, 8, 2, 7, [48, 52, 64], [128, 134, 150]);
-    rain(t, 22, RAINC, .2, 30); rect(0, 30, W, 2, [16, 40, 60]);
+    rain(t, 22, RAINC, .2, 30); rect(0, 30, W, 2, N([16, 40, 60], [0, 50, 130]));
     for (let i = 0; i < 8; i++) px(4 + i * 8 + (i % 3), 30, [30, 130, 50]);
     const hop = 1.5, n = Math.floor(t / hop), a = (t % hop) / hop, x0 = mod(n * 11, 88) - 12, j = Math.max(0, (a - .45) / .55);
     if (j === 0) { spr(FROG, x0, 27 - (a > .38 ? -1 : 0), FROGP); ripple(x0 + 3, 31, a / .4, [170, 210, 255]); }
@@ -259,36 +280,41 @@ export const S = {
   },
   umbrella(t) {
     sky([14, 20, 34], [8, 14, 28]); deck(t, 11, 5, 8, 2, 7, [48, 52, 64], [128, 134, 150]);
-    rain(t, 30, RAINC, .45, 30); rect(0, 30, W, 2, [38, 44, 56]);
+    rain(t, 30, RAINC, .45, 30); rect(0, 30, W, 2, N([38, 44, 56], [50, 50, 125]));
     const x = mod(t * 11, 110) - 12, f = Math.floor(t * 8) % 3, y = 18 - (f === 0 ? 1 : 0);
     spr(UMB, x, y, UMBP); spr(LEGS[f], x, y + 9, UMBP);
     if (f === 1) { px(x - 1, 30, [170, 210, 255]); px(x + 4, 29, [170, 210, 255]); }
   },
 
   treeflash(t) {
-    const s = strike(t, 5); sky(mix([6, 4, 18], [62, 62, 118], s.k), mix([8, 6, 20], [88, 88, 145], s.k));
+    const s = strike(t, 5); if (nite) return nightstorm(t, s, 31, 10, 44, () => treeline(s.k > .4 ? [0, 0, 0] : [0, 30, 16], s.k > .4 ? [0, 0, 0] : [8, 120, 55], 1.35)); sky(mix([6, 4, 18], [62, 62, 118], s.k), mix([8, 6, 20], [88, 88, 145], s.k));
     deck(t, 12, 5, 8, 3, 9, mix([28, 28, 42], [80, 80, 120], s.k), mix([116, 116, 140], [200, 200, 235], s.k));
     if (s.bolt) bolt(s.n * 31, 10 + hash(s.n) * 44, 26, [255, 255, 235]);
     treeline(s.k > .2 ? [0, 0, 0] : [0, 30, 16], s.k > .2 ? [0, 0, 0] : [8, 116, 55], 1.35); rain(t, 20, RAINC, .5);
   },
   scaredog(t) {
-    const s = strike(t, 6); sky(mix([6, 4, 18], [80, 80, 135], s.k), mix([8, 6, 20], [80, 80, 130], s.k));
-    deck(t, 12, 5, 8, 3, 9, mix([28, 28, 42], [80, 80, 120], s.k), mix([116, 116, 140], [200, 200, 235], s.k));
-    if (s.bolt) bolt(s.n * 17, 34 + hash(s.n) * 24, 27, [255, 255, 235]);
-    rain(t, 20, RAINC, .4, 30); rect(0, 30, W, 2, [10, 60, 24]);
+    const s = strike(t, 6);
+    if (nite) nightstorm(t, s, 17, 34, 24);
+    else {
+      sky(mix([6, 4, 18], [80, 80, 135], s.k), mix([8, 6, 20], [80, 80, 130], s.k));
+      deck(t, 12, 5, 8, 3, 9, mix([28, 28, 42], [80, 80, 120], s.k), mix([116, 116, 140], [200, 200, 235], s.k));
+      if (s.bolt) bolt(s.n * 17, 34 + hash(s.n) * 24, 27, [255, 255, 235]);
+      rain(t, 20, RAINC, .4, 30);
+    } rect(0, 30, W, 2, N([10, 60, 24], [0, 118, 40]));
     for (let j = 0; j < 6; j++) rect(7 - j - 1, 17 + j, 3 + j * 2, 1, [215, 50, 40]);
-    rect(1, 23, 14, 8, [165, 100, 50]); rect(4, 24, 8, 7, [0, 0, 0]);
+    rect(1, 23, 14, 8, N([165, 100, 50], [170, 120, 40])); rect(4, 24, 8, 7, [0, 0, 0]);
     const hide = s.a < 2.2, y = hide ? 27 + (Math.floor(t * 14) % 2 && s.a < 1.6 ? 1 : 0) : 25;
     if (hide) { px(6, y, [255, 255, 255]); px(9, y, [255, 255, 255]); }
     else { spr(['E.DD.E', 'EDDDDE', 'DKDDKD', 'DDNNDD', '.DDDD.', '.DDDD.'], 5, y, { ...DOGP, N: [90, 40, 30] }); }
   },
-  rumble(t) {
-    sky([8, 6, 22], [6, 6, 18]);
-    const a = Math.max(0, Math.sin(t * .9)) ** 8 * (.6 + .4 * Math.sin(t * 23)), b = Math.max(0, Math.sin(t * .63 + 2)) ** 10 * (.6 + .4 * Math.sin(t * 19));
-    deck(t, 22, 8, 12, 1, 5, [24, 24, 40], [80, 80, 112]);
-    deck(t, 14, 6, 9, 1.8, 9, [36, 36, 54], [124, 124, 150]);
-    for (let y = 7; y < 24; y++) for (let x = 0; x < W; x++) { const g = a * Math.max(0, 1 - Math.hypot(x - 14, (y - 12) * 1.4) / 16) + b * Math.max(0, 1 - Math.hypot(x - 48, (y - 14) * 1.4) / 18); if (g > .02) add(x, y, [190, 170, 255], g * .8); }
-    treeline([0, 24, 14], [8, 116, 55], 1); rain(t, 14, RAINC, .2);
+  rumble(t) { // lightning inside the clouds: whole billows light up, the way a far storm looks
+    rect(0, 7, W, 25, [2, 2, 28]);
+    const lit = (x, k) => { const n = Math.floor(t / 3.7 + k * .5), a = mod(t / 3.7 + k * .5, 1) * 3.7, on = a < .12 || (a > .22 && a < .5) || (a > .62 && a < .72); return on && Math.abs(x - hash(n * 7 + k) * 64) < 7 + hash(n + k * 3) * 6; };
+    const billow = (bottom, r, gap, speed, seed, k) => { const s = t * speed; deck(t, bottom, r, gap, speed, seed, NFILL, NEDGE);
+      const old = F.slice(); deck(t, bottom, r, gap, speed, seed, [125, 130, 235], [255, 255, 255]);
+      for (let x = 0; x < W; x++) { const mid = (Math.floor((x + s) / gap) + .5) * gap - s; if (!lit(mid, k)) for (let y = TOP; y < H; y++) { const i = (y * W + x) * 3; F[i] = old[i]; F[i + 1] = old[i + 1]; F[i + 2] = old[i + 2]; } } };
+    billow(20, 8, 12, 1, 5, 0); billow(13, 6, 9, 1.8, 9, 1);
+    treeline([0, 30, 16], [8, 120, 55], 1); rain(t, 16, RAINC, .2);
   },
 
   egg(t) {
@@ -361,16 +387,16 @@ Object.assign(S, {
   fogpines(t) {
     sky([46, 50, 54], [70, 74, 78]);
     [[.55, 26, .13, 0], [.95, 29, .17, 2], [1.35, 32, .21, 4]].forEach(([k, base, sp, ph], row) => {
-      const v = .2 + .8 * (.5 + .5 * Math.sin(t * sp * 2.2 + ph)), c = mix([62, 66, 70], [12, 60, 34], v), hi = mix([66, 70, 74], [40, 150, 75], v);
+      const v = .2 + .8 * (.5 + .5 * Math.sin(t * sp * 2.2 + ph)), c = mix(N([62, 66, 70], [0, 0, 24]), N([12, 60, 34], [0, 30, 14]), v), hi = mix(N([66, 70, 74], [0, 40, 60]), N([40, 150, 75], [30, 190, 90]), v);
       TREES.forEach(([x, h]) => pine(x + row * 3 - 2, base, Math.round(h * k), c, hi));
     });
-    for (let y = 9; y < 32; y += 6) for (let x = 0; x < 64; x++) { const g = Math.sin(x * .13 + t * .5 + y) + Math.sin(x * .07 - t * .3 + y * 2); if (g > .5) { px(x, y, [130, 134, 136]); px(x, y + 1, [112, 112, 112]); } }
+    for (let y = 9; y < 32; y += 6) for (let x = 0; x < 64; x++) { const g = Math.sin(x * .13 + t * .5 + y) + Math.sin(x * .07 - t * .3 + y * 2); if (g > N(.5, .2)) { px(x, y, N([130, 134, 136], [125, 130, 170])); px(x, y + 1, N([112, 112, 112], [60, 64, 135])); } }
   },
   foglights(t) {
-    sky([46, 50, 54], [66, 70, 74]); rect(0, 30, W, 2, [40, 40, 42]);
+    sky([46, 50, 54], [66, 70, 74]); rect(0, 30, W, 2, N([40, 40, 42], [40, 40, 120]));
     const a = mod(t, 9) / 9, r = Math.round(a * a * 5), cx = 32, y = 28 - Math.round((1 - a) * 6), gap = 2 + a * a * 13;
     for (const s of [-1, 1]) { const X = Math.round(cx + s * gap); for (let j = -r - 4; j <= r + 4; j++) for (let i = -r - 5; i <= r + 5; i++) { const d = Math.hypot(i, j); if (d < r + 5) add(X + i, y + j, [190, 180, 120], (1 - d / (r + 5)) * Math.min(1, a * 2.2) * .9); } if (a > .12) disc(X, y, Math.max(0, r - 2), [255, 250, 200]); }
-    for (let q = 9; q < 30; q += 7) for (let x = 0; x < 64; x++) if (Math.sin(x * .12 + t * .6 + q) + Math.sin(x * .05 - t * .25 + q) > .7) px(x, q, [135, 138, 140]);
+    for (let q = 9; q < 30; q += 7) for (let x = 0; x < 64; x++) if (Math.sin(x * .12 + t * .6 + q) + Math.sin(x * .05 - t * .25 + q) > N(.7, .3)) px(x, q, N([135, 138, 140], [90, 95, 160]));
   },
   leaves(t) {
     sky(...DAY); drift(PUFF.mid, 8, 12, 5, 90, t, DP); drift(PUFF.sml, 11, 9, 50, 84, t, DP);
@@ -409,7 +435,7 @@ Object.assign(S, {
     rect(0, 31, W, 1, [130, 170, 185]);
   },
   slider(t) {
-    sky([14, 24, 44], [10, 18, 36]); deck(t, 11, 5, 8, 2, 7, [48, 52, 64], [128, 134, 150]); rect(0, 29, W, 3, [60, 86, 100]); for (let i = 0; i < 9; i++) rect(i * 8 - 1, 29 + i % 3, 4, 1, [150, 200, 215]);
+    sky([14, 24, 44], [10, 18, 36]); deck(t, 11, 5, 8, 2, 7, [48, 52, 64], [128, 134, 150]); rect(0, 29, W, 3, N([60, 86, 100], [0, 50, 130])); for (let i = 0; i < 9; i++) rect(i * 8 - 1, 29 + i % 3, 4, 1, [150, 200, 215]);
     for (let i = 0; i < 18; i++) { const y = 10 + mod(hash(i) * 25 + t * 24, 20); px(mod(hash(i + 5) * 64 - y * .4, 64), y, [175, 190, 195]); }
     const q = mod(t, 9), x = q * 11 - 14, spin = q > 1.5 && q < 5, f = spin && Math.floor(q * 3) % 2; spr(CAR, x, 25 + (spin ? Math.round(Math.sin(q * 6)) : 0), CARP, f);
     if (spin) for (let i = 0; i < 4; i++) px(x + (f ? 13 : -2) + i % 2, 28 - i, [235, 245, 255]);
@@ -653,6 +679,132 @@ for (const id of ['dragon', 'snake']) S['day' + id] = t => { S['z' + id](t); fir
 
 // ---- entry point -----------------------------------------------------------
 const NOON = DAY.map(c => [...c]), DUSK = [[40, 16, 84], [112, 52, 24]];
+// ---- more nights and winds ----------------------------------------------------
+const lamp = t => { if (nite) { stars(t, 16, 61); moon(54, 12, 4); } else sun(63, 7, 9, t); };
+const SHEEP = [['..WWWW....', '.WWWWWWFF.', 'WWWWWWWFKF', '.WWWWWWFF.', '..B...B...'], ['..WWWW....', '.WWWWWWFF.', 'WWWWWWWFKF', '.WWWWWWFF.', '.B.....B..']], SHEEPP = { W: [240, 240, 240], F: [180, 130, 120], K: [0, 0, 0], B: [180, 130, 120] };
+const zzz = (t, x, y) => { for (let i = 0; i < 3; i++) { const a = mod(t * .22 + i / 3, 1); if (a < .92) text('s', Math.round(x + a * 9 + Math.sin(a * 7 + i)), Math.round(y - a * 11), [150, 200, 255], 'Z'); } };
+const WASH = [[['TT.TT', 'TTTTT', '.TTT.', '.TTT.', '.TTT.'], [255, 90, 90]], [['PPPP', 'PPPP', 'P..P', 'P..P', 'P..P'], [90, 150, 255]], [['WWWWW', 'WWWWW', '.W.W.'], [240, 240, 240]], [['SS.', 'SS.', 'SSS'], [120, 230, 120]]];
+const wash = (i, x, y, flip) => spr(WASH[i][0].map(r => r.replace(/[A-Z]/g, 'X')), x, y, { X: WASH[i][1] }, flip);
+const CATS = { sit: ['O..O..', 'OOOO..', 'GOGO..', 'OOOO.O', '.OOO.O', '.OOOOO'] };
+Object.assign(S, {
+  sheep(t) {
+    sky(...NIGHT); stars(t, 18, 77); moon(56, 11, 3); zzz(t, 3, 17);
+    deck2(t); rect(29, 23, 1, 6, [180, 120, 50]); rect(35, 23, 1, 6, [180, 120, 50]); rect(28, 24, 9, 1, [180, 120, 50]); rect(28, 26, 9, 1, [180, 120, 50]);
+    for (let k = -1; k < 2; k++) { const x = mod(t * 14, 56) + k * 56 - 14, a = (x - 14) / 22, y = 23 - (a > 0 && a < 1 ? Math.sin(a * Math.PI) * 11 : 0); spr(SHEEP[Math.floor(t * 5) % 2], x, y, SHEEPP); }
+  },
+  sleepymoon(t) {
+    sky(...NIGHT); stars(t, 20, 88); const y = 17 + Math.round(Math.sin(t * .8) * 1.2), x = 47;
+    for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) if (i * i + j * j <= 68 && (i - 5) ** 2 + (j + 1) ** 2 > 42) px(x + i, y + j, [245, 235, 170]);
+    rect(x - 6, y - 1, 3, 1, [170, 90, 40]); px(x - 5, y + 3, [170, 90, 40]); px(x - 4, y + 4, [170, 90, 40]); px(x - 6, y + 1, [255, 140, 130]);
+    for (let i = 0; i < 5; i++) rect(x - 5 + i, y - 8 - (i > 1 ? 1 : 0) + Math.floor(i / 2), 4, 2, [230, 50, 60]); rect(x - 7, y - 6, 6, 1, [245, 245, 245]); px(x + 4, y - 5, [245, 245, 245]); px(x + 4, y - 4, [245, 245, 245]);
+    zzz(t, x - 18, 19); drift(PUFF.huge, 25, .8, 66, 92, t, NP); drift(PUFF.big, 26, .8, 26, 92, t, NP); drift(PUFF.sml, 9, 1.6, 20, 80, t, NP);
+  },
+  lighthouse(t) {
+    sky(...NIGHT); deck(t, 12, 5, 9, 1.6, 5, NFILL, NEDGE);
+    const a = t * .8, c = Math.cos(a), s = Math.sin(a) * .28, L = Math.abs(c) * 60;
+    for (let q = 4; q < L; q++) { const w = 1 + q * .09; for (let j = -w; j <= w; j++) { const X = Math.round(8 + Math.sign(c) * q), Y = Math.round(15 + s * q + j); if ((X + Y) % 2 === 0 || q < 14) px(X, Y, q < 30 ? [255, 240, 140] : [200, 180, 80]); } }
+    for (let x = 0; x < W; x++) { const y = 29 + Math.round(Math.sin(x * .5 + t * 1.6) * .6); rect(x, y, 1, H - y, [0, 50, 135]); if (Math.sin(x * .5 + t * 1.6) < -.6) px(x, y, [140, 200, 255]); }
+    for (let j = 0; j < 13; j++) rect(j < 6 ? 6 : 5, 18 + j, j < 6 ? 5 : 7, 1, Math.floor(j / 3) % 2 ? [235, 50, 45] : [240, 240, 240]);
+    rect(5, 17, 7, 1, [150, 150, 150]); rect(7, 13, 3, 4, [255, 240, 140]); rect(6, 12, 5, 1, [235, 50, 45]); rect(7, 11, 3, 1, [235, 50, 45]); rect(3, 30, 11, 2, [130, 90, 60]);
+    const b = 74 - mod(t * 2.4, 90); rect(b, 28, 7, 1, [180, 100, 50]); rect(b + 1, 29, 5, 1, [180, 100, 50]); rect(b + 3, 24, 1, 4, [180, 180, 180]); if (mod(t, 1.6) < .8) px(b + 3, 23, [255, 70, 50]);
+  },
+  catsignal(t) { // somebody in town needs a cat
+    sky(...NIGHT); deck(t, 19, 7, 11, 1.2, 5, NFILL, NEDGE); deck(t, 11, 5, 8, 2, 23, NFILL, NEDGE);
+    const cx = 41 + Math.sin(t * .4) * 5, on = mod(t, 23) > 1.2 || Math.floor(t * 9) % 2;
+    if (on) {
+      for (let y = 20; y < 27; y++) { const k = (27 - y) / 8, X = 20 + (cx - 20) * k * .72, w = .6 + k * 5; for (let i = -w; i <= w; i++) if ((Math.round(X + i) + y) % 2) px(X + i, y, [190, 175, 70]); }
+      for (let j = -6; j <= 6; j++) for (let i = -10; i <= 10; i++) if (i * i / 100 + j * j / 37 <= 1) px(cx + i, 14 + j, [255, 235, 110]);
+      spr(['K.....K', 'KK...KK', 'KKKKKKK', 'KYKKKYK', 'KKKKKKK', '.KKKKK.', '..KKK..'], cx - 3, 11, { K: [0, 0, 0], Y: [255, 235, 110] });
+    }
+    [[0, 7], [7, 4], [13, 5], [26, 3], [34, 6], [42, 4], [50, 8], [58, 5]].forEach(([x, h], i) => { rect(x, 32 - h, 8, h, [54, 50, 128]); for (let j = 1; j < h; j += 2) for (let k = 1; k < 7; k += 2) if (hash(i * 9 + j * 5 + k) > .5) px(x + k, 32 - h + j, [255, 200, 80]); });
+    spr(CATS.sit, 2, 19, { O: [255, 150, 50], G: mod(t, 4) < .2 ? [255, 150, 50] : [120, 255, 120] });
+  },
+  laundry(t) {
+    sky(...NIGHT); stars(t, 14, 99); moon(50, 13, 5); grass(t * 2.5, [0, 36, 14], [10, 120, 50], 31);
+    rect(2, 17, 1, 14, [170, 110, 60]); rect(27, 17, 1, 14, [170, 110, 60]); for (let x = 2; x < 28; x++) px(x, 18 + Math.round(Math.sin((x - 2) / 25 * Math.PI) * 1.5), [160, 160, 160]);
+    const n = Math.floor(t / 5), a = t - n * 5, gone = n % 4;
+    for (let i = 0; i < 4; i++) if (i !== gone || a < 1) wash(i, 4 + i * 6 + (Math.sin(t * 7 + i) > 0 ? 1 : 0), 20, false);
+    if (a >= 1) { const q = a - 1; wash(gone, 4 + gone * 6 + q * 16 + q * q * 2, 19 - Math.sin(q * 1.1) * 9 + Math.sin(t * 6), Math.floor(t * 4) % 2 === 1); }
+    for (let i = 0; i < 4; i++) { const x = mod(t * (26 + i * 5) + hash(i) * 110, 110) - 20; rect(x, 10 + i * 5, 7, 1, [70, 80, 140]); }
+  },
+  trampoline(t) { // every windy day in Texas
+    sky(...DAY); lamp(t); drift(PUFF.big, 8, 11, 20, 100, t, N(DP, NP)); drift(PUFF.sml, 15, 8, 70, 92, t, N(DP, NP)); grass(t * 2.5, N([10, 80, 20], [0, 36, 14]), N([30, 150, 40], [10, 130, 50]), 30);
+    const x = mod(t * 15, 118) - 16, b = Math.abs(Math.sin(t * 2.1)), y = 24 - b * 9, a = t * 2.6, C = Math.cos(a), Q = Math.sin(a);
+    for (const f of [-6, 0, 6]) for (let j = 1; j < 5; j++) px(x + f * C - j * Q, y + f * Q + j * C, N([225, 225, 235], [170, 170, 190]));
+    for (let i = -8; i <= 8; i += .5) { px(x + i * C, y + i * Q, Math.abs(i) > 6 ? [255, 210, 40] : N([30, 60, 200], [60, 110, 255])); }
+    guy(x - 26, 25, [240, 60, 60], Math.floor(t * 8) % 2, true);
+    for (let i = 0; i < 4; i++) { const X = mod(t * (30 + i * 5) + hash(i) * 110, 110) - 20; rect(X, 11 + i * 5, 7, 1, N([130, 150, 185], [70, 80, 140])); }
+  },
+  powerout(t) { // a candle, a cat and the storm outside
+    rect(0, 7, W, 25, [0, 0, 0]); const s = strike(t, 7), k = s.k > .4;
+    rect(19, 8, 27, 20, k ? [40, 44, 170] : [4, 4, 30]); for (let i = 0; i < 16; i++) { const y = 8 + mod(hash(i) * 20 + t * (24 + hash(i + 3) * 8), 20); px(20 + mod(hash(i + 7) * 25 - y * .2, 25), y, RAINC); }
+    for (const x of [18, 32, 46]) rect(x, 7, 1, 22, [185, 120, 60]); for (const y of [7, 18, 28]) rect(18, y, 29, 1, [185, 120, 60]); rect(15, 29, 35, 1, [220, 150, 80]);
+    const f = Math.sin(t * 9) + Math.sin(t * 5.3 + 1); for (let y = 12; y < 32; y++) for (let x = 46; x < 64; x++) { const d = Math.hypot(x - 55, (y - 19) * 1.1); if (d < 8 + f * .5 && d > 3 && (x + y) % 2) px(x, y, d < 5.5 ? [215, 130, 40] : [135, 50, 10]); }
+    rect(54, 22, 3, 7, [245, 235, 210]); rect(52, 29, 7, 1, [190, 190, 190]); px(55, 21, [130, 90, 60]); px(55 + (f > 1 ? 1 : 0), 18, [255, 170, 40]); rect(54, 19, 3, 1, [255, 200, 60]); rect(54, 20, 3, 1, [255, 235, 140]);
+    const jump = s.a < .5 && s.bolt; spr(CATS.sit, 6, jump ? 21 : 23, { O: [255, 150, 50], G: mod(t, 5) < .2 ? [255, 150, 50] : [140, 255, 120] }); if (mod(t, 2) < 1) px(12, jump ? 23 : 25, [255, 150, 50]);
+  },
+  cloudshapes(t) { // what does that one look like?
+    sky(...DAY); sun(63, 7, 7, t); const A = [
+      ['..............W...W', '...............WWW.', '....WWWWWWW.....W..', '..WWWWWWWWWWW..WW..', '.WWWWWWWWWWWWWWWW..', 'WWKWWWWWWWWWWWWW...', 'WWWWWWWWWWWWWWW....', 'GGGGWWWWWWWWGG.....', '..GGGGGGGGGG.......'],
+      ['.WW..WW........', '.WW..WW........', '.WW..WW........', '..WWWWW........', '.WKWWKWW.......', '.WWWWWWWWWWW...', '..WWWWWWWWWWWW.', '...WWWWWWWWWWWW', '...GGGGGGGGGGG.'],
+      ['.WWWW..............', 'WWKWWW.............', 'WWWWWW.............', '..WWWW....WW.......', '...WWWWWWWWWWW.....', '...WWWWWWWWWWWWW...', '....WWWWWWWWWWGWWW.', '....GG..GGGG.GG..WW', '....GG....GG.......']];
+    A.forEach((a, i) => drift(a, [10, 16, 9][i], 3.4, i * 42, 126, t, { ...DP, K: [60, 90, 160] })); treeline(PINE, PINE_HI, .7);
+  },
+  kite(t) {
+    sky(...DAY); lamp(t); drift(PUFF.mid, 9, 3, 30, 92, t, DP); drift(PUFF.sml, 17, 2, 70, 80, t, DP); grass(t * 2, [10, 80, 20], [30, 150, 40]);
+    const x = 42 + Math.sin(t * .7) * 9, y = 14 + Math.sin(t * 1.3) * 3, gx = 12 + Math.sin(t * .35) * 3; for (let i = 0; i < 30; i++) { const a = i / 30; px(gx + 3 + (x - gx - 3) * a, 25 + (y + 4 - 25) * a + Math.sin(a * 3.1) * 3, [200, 200, 210]); }
+    for (let j = -4; j <= 4; j++) { const w = 3 - Math.floor(Math.abs(j) * .8); for (let i = -w; i <= w; i++) px(x + i, y + j, (i < 0) === (j < 0) ? [240, 50, 60] : [255, 215, 50]); }
+    for (let i = 1; i < 5; i++) px(x + 2 + i * 1.6, y + 4 + i * 1.4 + Math.sin(t * 6 + i), i % 2 ? [255, 215, 50] : [240, 50, 60]); guy(gx, 25, [70, 150, 255], 1, true);
+  },
+});
+function deck2(t) { // a floor of cloud
+  for (let x = 0; x < W; x++) { const y = 28 + Math.round(1.2 * Math.sin(x * .55) + .6 * Math.sin(x * .23 + 2)); rect(x, y, 1, H - y, NFILL); px(x, y, NEDGE); }
+}
+
+// ---- visitors: short see-through clips that cross a scene now and then ----------
+// Each is [seconds, draw(t)]. They come from the side, so the clock may also show them mirrored.
+const COW = [['.......H.H', 'WWBBWWWWW.', 'WWBBWWWKWP', 'BWWWWBWWWP', '.WWWWWWW..', '.W.W..W.W.'], ['.......H.H', 'WWBBWWWWW.', 'WWBBWWWKWP', 'BWWWWBWWWP', '.WWWWWWW..', '..W.W.W.W.']], COWP = { W: [240, 240, 240], B: [185, 95, 45], K: [60, 30, 120], P: [255, 140, 150], H: [230, 200, 120] };
+function saucer(x, y, t) {
+  spr(['.....GGG.....', '....GGWGG....', '..SSSSSSSSS..', 'SSSSSSSSSSSSS', '...DDDDDDD...'], x - 6, y, { G: [70, 235, 255], W: [255, 255, 255], S: [185, 185, 200], D: [130, 60, 210] });
+  for (let i = 0; i < 4; i++) px(x - 5 + i * 3 + (i > 1 ? 1 : 0), y + 3, (i + Math.floor(t * 6)) % 2 ? [255, 60, 60] : [255, 230, 60]);
+}
+function beam(x, y, t, to = 31) { for (let j = y; j <= to; j++) { const w = 1.5 + (j - y) * .3; for (let i = -Math.round(w); i <= w; i++) if ((i + j + Math.floor(t * 8)) % 2) px(x + i, j, [90, 230, 120]); } }
+const glide = (a, b, k) => a + (b - a) * (1 - (1 - Math.min(1, Math.max(0, k))) ** 2);
+function abduct(t, who) {
+  const x = t < 5 ? glide(84, 32, (t - 3) / 1.8) : t < 9.8 ? 32 : 32 - (t - 9.8) ** 2 * 60, y = 8 + Math.round(Math.sin(t * 2.4) * .6) - (t > 9.8 ? Math.round((t - 9.8) * 4) : 0), up = Math.min(1, Math.max(0, (t - 5.8) / 3));
+  if (t > 5.1 && t < 9.3) beam(32, y + 5, t); if (up < 1) who(t, up); if (t > 3) saucer(x, y, t);
+}
+const JET = ['R..........', 'RR...WWWW..', 'RWWWWWWWBBW', '.WWWWWWWWWW', '....GGG....'], HELI = ['.....B....', '...BBBBB..', 'T.BBBBGGB.', 'TBBBBBGGGB', 'T..BBBBBB.', '....G..G..', '...GGGGGG.'];
+const heli = (x, y, t, P) => { spr(HELI, x, y, P); const w = Math.floor(t * 14) % 2 ? 5 : 2; rect(x + 5 - w, y - 1, w * 2 + 1, 1, [225, 225, 225]); px(x, y + 2 + Math.floor(t * 14) % 3, [225, 225, 225]); };
+const ROCK = ['..R..', '.WWW.', '.WBW.', '.WWW.', 'RWWWR', 'R.W.R'], ROCKP = { R: [240, 50, 50], W: [240, 240, 245], B: [70, 170, 255] };
+const flutter = (x, y, t, A, B) => spr(FLY[Math.floor(t * 7) % 2], x, y, { A, B, K: [150, 110, 60] });
+export const VISITS = {
+  butterflies: [9, t => { [[0, 0, [255, 150, 40], [255, 220, 90]], [-9, 5, [90, 170, 255], [200, 230, 255]], [-17, -1, [240, 90, 200], [255, 190, 240]]].forEach(([a, b, c, d], i) => flutter(-6 + t * 10 + a, 14 + b + Math.sin(t * 3 + i * 2) * 4, t + i * .2, c, d)); }],
+  jet: [7, t => { const x = -14 + t * 17; for (let i = 0; i < 34; i++) { const X = x - 2 - i; if (i < 26 || i % 2) rect(X, 10 + (i > 14 ? 0 : 0), 1, i > 18 ? 1 : 2, i > 18 ? [170, 185, 215] : [225, 230, 240]); } spr(JET, x, 8, { R: [235, 50, 60], W: [240, 240, 245], B: [60, 150, 255], G: [150, 160, 180] }); }],
+  helicopter: [9, t => heli(-12 + t * 9.2, 9 + Math.sin(t * 1.7) * 1.5, t, { B: [240, 60, 50], G: [150, 215, 255], T: [240, 200, 60] })],
+  rocket: [6, t => { const y = 30 - t * t * 1.9, n = Math.min(26, 31 - y - 6); for (let i = 0; i < n; i++) { const w = .6 + i * .09; for (let j = -w; j <= w; j++) if (hash(i * 3 + Math.round(j) * 9 + Math.floor(t * 9)) > .25) px(32 + j, y + 7 + i, i < 3 ? [255, 200, 60] : [205, 205, 215]); } if (t < 1.6) for (let i = -7; i <= 7; i++) if (hash(i + Math.floor(t * 9) * 5) > .3) px(32 + i * (1 + t * .4), 31, [225, 215, 205]); spr(ROCK, 30, y, ROCKP); px(32, y + 6, [255, 235, 120]); px(32, y + 7 + Math.floor(t * 12) % 2, [255, 130, 30]); }],
+  stuntplane: [9, t => { const at = q => { const a = Math.min(1, Math.max(0, (q - 2.8) / 3)) * 2 * Math.PI, x = q < 2.8 ? -8 + q * 14 : q < 5.8 ? 31 : 31 + (q - 5.8) * 14; return [x + Math.sin(a) * 9, 22 - 7 + Math.cos(a) * 7, Math.cos(a) < 0]; }; for (let i = 1; i < 34; i++) { const q = t - i * .055; if (q > 0) { const [x, y] = at(q); px(x, y, i > 22 ? [170, 185, 215] : [235, 235, 245]); } } const [x, y, back] = at(t); spr(['..YYY.', 'Y..B..', 'YYYYYR', '..YYY.'], x - 3, y - 2, { Y: [255, 205, 40], B: [150, 110, 60], R: [230, 60, 50] }, back); }],
+  paperplane: [8, t => spr(['WW......', '.WWWW...', '..WWWWWW', '.WWGG...', '.W......'], -9 + t * 10, 12 + Math.sin(t * 1.4) * 4 + t * .6, { W: [245, 245, 245], G: [150, 165, 200] })],
+  bee: [9, t => { const at = q => [-6 + q * 8.6 + Math.sin(q * 3) * 3, 15 + Math.sin(q * 4.2) * 5]; for (let i = 2; i < 12; i += 2) { const [x, y] = at(t - i * .13); px(x, y + 2, [240, 230, 150]); } const [x, y] = at(t); spr(Math.floor(t * 14) % 2 ? ['.WW..', 'YKYK.', 'YKYKY', '.....'] : ['.....', 'YKYK.', 'YKYKY', '.WW..'], x, y, { W: [215, 235, 255], Y: [255, 205, 30], K: [110, 60, 20] }); }],
+  skydiver: [11, t => { const x = 20 + t * 2 + Math.sin(t * 1.4) * 2, y = -2 + t * 3.1, C = [[240, 50, 60], [245, 245, 245], [60, 130, 255]]; for (let j = 0; j < 4; j++) { const w = [2, 4, 5, 5][j]; for (let i = -w; i <= w; i++) px(x + i, y + j, C[Math.floor((i + 6) / 2) % 3]); } for (let j = 0; j < 4; j++) { px(x - 4 + j, y + 4 + j, [190, 190, 200]); px(x + 4 - j, y + 4 + j, [190, 190, 200]); } guy(x, y + 8, [255, 180, 40], Math.floor(t * 2) % 2, false); }],
+  redballoon: [10, t => { const x = 40 + Math.sin(t * 1.1) * 3, y = 30 - t * 3.6; disc(x, y, 3, [235, 40, 50]); px(x - 1, y - 2, [255, 170, 170]); px(x, y + 4, [235, 40, 50]); for (let j = 0; j < 7; j++) px(x + Math.sin(t * 2 + j * .8), y + 5 + j, [205, 205, 215]); }],
+  dragonfly: [8, t => { const n = Math.floor(t / 1.3), a = Math.min(1, (t - n * 1.3) * 3), P = k => k > 5 ? [76, 10] : k < 1 ? [-9, 14] : [6 + k * 9 + hash(k) * 5, 10 + hash(k + 4) * 9], [ax, ay] = P(n), [bx, by] = P(n + 1), x = ax + (bx - ax) * a, y = ay + (by - ay) * a; spr(Math.floor(t * 15) % 2 ? ['..W.W...', 'TTTTTTBK', '..W.W...'] : ['...WW...', 'TTTTTTBK', '........'], x, y, { W: [200, 235, 255], T: [40, 210, 190], B: [30, 150, 230], K: [240, 90, 60] }); }],
+  blimp: [15, t => { const x = -32 + t * 6.6, y = 8 + Math.round(Math.sin(t * .8)); for (let j = 0; j < 9; j++) { const w = [8, 12, 14, 15, 15, 15, 14, 12, 8][j]; rect(x + 15 - w, y + j, w * 2, 1, j < 1 || j > 7 ? [205, 60, 50] : [235, 235, 240]); } rect(x - 2, y + 1, 4, 2, [205, 60, 50]); rect(x - 2, y + 6, 4, 2, [205, 60, 50]); rect(x + 11, y + 9, 8, 2, [150, 160, 180]); text('s', x + 7, y + 7, [30, 70, 200], "Y'ALL"); }],
+  drone: [9, t => { const x = -12 + t * 9, y = 9 + Math.sin(t * 2.2) * 1.5, f = Math.floor(t * 16) % 2; rect(x, y + 1, 9, 1, [190, 195, 205]); rect(x + 3, y + 2, 3, 1, [190, 195, 205]); rect(x + (f ? 0 : 1), y, f ? 3 : 1, 1, [235, 235, 240]); rect(x + (f ? 6 : 7), y, f ? 3 : 1, 1, [235, 235, 240]); px(x + 4, y + 3, [190, 195, 205]); rect(x + 2, y + 4, 5, 4, [190, 125, 60]); rect(x + 4, y + 4, 1, 4, [255, 215, 120]); px(x + 4, y + 1, Math.floor(t * 3) % 2 ? [255, 60, 60] : [60, 255, 90]); }],
+  flyingpig: [10, t => { const f = Math.floor(t * 5) % 2, x = -12 + t * 8, y = 11 + Math.sin(t * 2.5) * 2; spr(['.........E.', '.PPPPPPPPP.', 'CPPPPPPPKPN', '.PPPPPPPPPN', '..P.P.P.P..'], x, y, { P: [255, 145, 165], E: [235, 90, 120], K: [60, 30, 60], N: [235, 90, 120], C: [235, 90, 120] }); spr(f ? ['WW..', '.WWW', '..WW'] : ['....', '..WW', '.WWW', 'WW..'], x + 2, f ? y - 2 : y, { W: [245, 245, 255] }); }],
+
+  ufocow: [12, t => abduct(t, (q, up) => { const x = q < 3.4 ? -12 + q * 11.5 : 27; spr(COW[q < 3.4 ? Math.floor(q * 6) % 2 : up ? Math.floor(q * 9) % 2 : 0], x, 26 - up * 14, COWP); if (q > 4 && q < 5.4) { rect(33, 20, 1, 3, [255, 230, 60]); px(33, 24, [255, 230, 60]); } })],
+  ufoman: [12, t => abduct(t, (q, up) => { const x = q < 3 ? -6 + q * 12.4 : 31; guy(x, 26 - up * 15, [240, 70, 60], Math.floor(q * (up ? 12 : 8)) % 2 && (q < 3 || up > 0) ? 1 : 0, up > 0 || q > 4); if (q > 3.8 && q < 5.4) { rect(36, 21, 1, 3, [255, 230, 60]); px(36, 25, [255, 230, 60]); } })],
+  ufoback: [14, t => { const x = t < 9 ? glide(84, 32, t / 2) : 32 + (t - 9) ** 2 * 50, y = 8 + Math.round(Math.sin(t * 2.4) * .6), dn = Math.min(1, Math.max(0, (t - 3) / 3.5)); if (t > 2.6 && t < 7.4) beam(32, y + 5, t); if (t > 3) { const X = t > 8.5 ? 27 - (t - 8.5) * 8 : 27, Y = 12 + dn * 14; spr(COW[t > 8.5 ? Math.floor(t * 6) % 2 : 0], X, Y, COWP, t > 8.5); const h = t > 8.5 ? X + 1 : X + 8; px(h, Y - 3, [255, 255, 255]); rect(h - 1, Y - 2, 3, 1, [255, 60, 200]); rect(h - 1, Y - 1, 3, 1, [255, 220, 60]); } saucer(x, y, t); }],
+  nightjet: [9, t => { const x = -13 + t * 9.5; spr(['D..........', 'DD.........', 'DDDDDDDDDDD', '.DYDYDYDYDD', '....DDD....'], x, 9, { D: [130, 135, 190], Y: [255, 215, 110] }); if (mod(t, 1) < .2) { px(x, 8, [255, 40, 40]); px(x + 5, 14, [255, 40, 40]); } if (mod(t + .5, 1) < .15) px(x + 11, 11, [255, 255, 255]); }],
+  searchlight: [11, t => { const x = -14 + t * 8, y = 9 + Math.sin(t * 1.5), a = Math.sin(t * 1.4) * .7; for (let j = y + 7; j < 32; j++) { const q = j - y - 6, w = 1 + q * .22; for (let i = -w; i <= w; i++) if ((Math.round(x + 5 + a * q + i) + Math.round(j)) % 2) px(x + 5 + a * q + i, j, [230, 220, 120]); } heli(x, y, t, { B: [60, 110, 240], G: [150, 215, 255], T: [240, 200, 60] }); if (mod(t, .8) < .2) px(x + 5, y - 2, [255, 40, 40]); }],
+  satellite: [10, t => { const x = -10 + t * 8.4, y = 9 + t * .7; spr(['BB...BB', 'BB.S.BB', 'BBSSSBB', 'BB.S.BB', 'BB...BB'], x, y, { B: [60, 130, 255], S: [215, 215, 225] }); if (mod(t, 1.4) < .3) px(x + 3, y + 2, [255, 60, 60]); }],
+  comet: [4, t => { const x = 78 - t * 30, y = 7 + t * 4.2; for (let i = 26; i > 0; i--) for (let j = -1; j <= 1; j++) if (!j || i < 14) if (hash(i * 5 + j + Math.floor(t * 12)) > i / 34) px(x + i, y - i * .14 + j * i * .1, i < 9 ? [190, 240, 255] : [90, 150, 255]); disc(x, y, 1, [255, 255, 255]); }],
+  astronaut: [14, t => { const x = -10 + t * 6, y = 14 + Math.sin(t * .7) * 4, f = Math.floor(t * 1.2) % 2; for (let i = 0; i < 16; i++) px(x - 2 - i, y + 4 + Math.sin(i * .5 + t * 2) * 1.6, [255, 170, 60]); spr(f ? ['..WWWW..', '..WVVV..', '..WVVVW.', 'GWWWWW.W', 'GWRWBW..', 'GWWWWW..', '.WW.WW..', '.W...WW.'] : ['..WWWW.W', '..WVVV.W', '..WVVVW.', 'GWWWWW..', 'GWRWBW..', 'GWWWWW..', '..WWWW..', '.WW..W..'], x, y, { W: [240, 240, 245], V: [255, 190, 50], G: [160, 165, 180], R: [255, 60, 60], B: [60, 140, 255] }); }],
+  batswarm: [7, t => { for (let i = 0; i < 7; i++) { const x = -8 + t * 14 - hash(i) * 26, y = 9 + hash(i + 3) * 13 + Math.sin(t * 4 + i * 2) * 2; spr((Math.floor(t * 8 + i) % 2) ? ['P...P', 'PP.PP', '.PPP.'] : ['.....', '.PPP.', 'PP.PP', 'P...P'], x, y, { P: [190, 120, 230] }); } }],
+};
+for (const id in VISITS) S['visit_' + id] = VISITS[id][1];
+
 // ---- casts: characters only, for the layers animation -----------------------
 // The clock draws the sky and the weather itself, so these leave the background see-through.
 let mood = '', dark = false; // mood is '', 'rough' (sleet, storm, wind) or 'snow'
@@ -690,8 +842,9 @@ export function drawCast(id, t, m = '', night = false) {
   return { rgb: a, solid };
 }
 
-export function draw(id, t, dusk = false) {
-  (dusk ? DUSK : NOON).forEach((c, i) => { DAY[i] = c; });
-  F.fill(0); CLIP = TOP; S[id](t);
+export function draw(id, t, when = '') {
+  nite = when === 'night';
+  (when === 'dusk' ? DUSK : NOON).forEach((c, i) => { DAY[i] = c; });
+  F.fill(0); CLIP = TOP; S[id](t); nite = false;
   return F.slice(TOP * W * 3);
 }

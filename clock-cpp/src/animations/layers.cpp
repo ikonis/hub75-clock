@@ -32,7 +32,8 @@ struct Sky { Color top, bottom, cloud, edge; };
 const Sky DAWN {{34, 12, 70}, {124, 62, 22}, {62, 48, 74}, {120, 84, 92}};
 const Sky DAY  {{0, 14, 104}, {0, 44, 96},   {70, 78, 98}, {132, 142, 164}};
 const Sky DUSK {{40, 16, 84}, {118, 50, 20}, {58, 42, 70}, {122, 76, 84}};
-const Sky NIGHT{{2, 2, 28},   {2, 2, 28},    {10, 10, 12}, {126, 128, 138}};
+// Dim greys go black on the panel in a dark room, so clouds at night are deep blue.
+const Sky NIGHT{{2, 2, 28},   {2, 2, 28},    {30, 34, 132}, {135, 145, 245}};
 
 using Art = std::vector<const char*>;
 const Art PUFF_BIG{".....WWWW........", "...WWWWWWWW.WWW..", ".WWWWWWWWWWWWWWW.",
@@ -87,11 +88,15 @@ private:
         const int x = round_(fx), y = round_(fy);
         if (x >= 0 && x < W && y >= TOP && y < H) _px[y * W + x] = c;
     }
-    void art(const Art& a, double fx, double fy, const Color& w, const Color& g) {
+    void art(const Art& a, double fx, double fy, const Color& w, const Color& g, const Color* edge = nullptr) {
         const int x = round_(fx), y = round_(fy);
         for (std::size_t j = 0; j < a.size(); ++j)
             for (int i = 0; a[j][i]; ++i)
                 if (a[j][i] != '.') px(x + i, y + static_cast<int>(j), a[j][i] == 'W' ? w : g);
+        if (edge)  // light along the top of the shape
+            for (int i = 0; a[0][i]; ++i)
+                for (std::size_t j = 0; j < a.size(); ++j)
+                    if (a[j][i] != '.') { px(x + i, y + static_cast<int>(j), *edge); break; }
     }
     void disc(int cx, int cy, int r, const std::function<Color(int, int)>& c) {
         for (int y = -r; y <= r; ++y)
@@ -174,16 +179,17 @@ private:
         }
         if (_wx == "PARTLYCLOUDY" || _wx == "WINDY") {
             const bool windy = _wx == "WINDY";
-            const Color w = night ? Color{122, 128, 152} : Color{205, 210, 225}, g = night ? Color{62, 66, 88} : Color{118, 126, 152};
+            const Color w = night ? NIGHT.cloud : Color{205, 210, 225}, g = night ? Color{22, 26, 124} : Color{118, 126, 152};
+            const Color* edge = night ? &NIGHT.edge : nullptr;
             const double s = windy ? 9 : 1.6;
-            art(PUFF_BIG, mod(40 + t * s, 92) - 17, 8, w, g);
-            art(PUFF_SMALL, mod(4 + t * s * .7, 80) - 8, 15, w, g);
-            if (!windy) art(PUFF_MID, mod(74 + t * s * .8, 92) - 11, 10, w, g);
+            art(PUFF_BIG, mod(40 + t * s, 92) - 17, 8, w, g, edge);
+            art(PUFF_SMALL, mod(4 + t * s * .7, 80) - 8, 15, w, g, edge);
+            if (!windy) art(PUFF_MID, mod(74 + t * s * .8, 92) - 11, 10, w, g, edge);
         } else if (_deck) {
             if (_wx == "TSTORM") storm(t);
             else {
-                deck(t, _wx == "CLOUDY" ? 16 : 13, 7, 8, 1.6, 5, _sky->cloud);
-                deck(t, 10, 5, 7, 2.6, 23, night ? _sky->cloud : mix(_sky->cloud, _sky->edge, .35));
+                deck(t, _wx == "CLOUDY" ? 16 : 13, 7, 8, 1.6, 5, _sky->cloud, _sky->edge);
+                deck(t, 10, 5, 7, 2.6, 23, night ? _sky->cloud : mix(_sky->cloud, _sky->edge, .35), _sky->edge);
             }
         } else if (_wx != "FOG") {
             clear(t, night);
@@ -218,7 +224,7 @@ private:
     }
 
     // A cloud deck, filled from the top down to a bumpy lower edge.
-    void deck(double t, double bottom, double r, double gap, double speed, int seed, const Color& fill) {
+    void deck(double t, double bottom, double r, double gap, double speed, int seed, const Color& fill, const Color& edge) {
         const double s = t * speed;
         for (int x = 0; x < W; ++x) {
             double low = -9;
@@ -228,7 +234,7 @@ private:
                 if (std::abs(dx) < r) low = std::max(low, bottom - r + hash(k * 3 + seed) * 3 - 1 + std::sqrt(r * r - dx * dx));
             }
             const int end = round_(low);
-            for (int y = TOP; y <= end; ++y) px(x, y, y == end ? _sky->edge : fill);
+            for (int y = TOP; y <= end; ++y) px(x, y, y == end ? edge : fill);
         }
     }
 
@@ -236,8 +242,14 @@ private:
     void storm(double t) {
         const double n = std::floor(t / 4.3), a = t - n * 4.3;
         const double k = a < .1 ? 1 : a < .18 ? .25 : a < .34 ? .9 : a < .9 ? .5 * (1 - (a - .34) / .56) : 0;
-        if (k > 0) for (Color& c : _px) for (double& v : c) v = std::min(255.0, v + 70 * k);
-        deck(t, 14, 7, 8, 3, 5, mix(_sky->cloud, {20, 22, 34}, .4));
+        if (_sky == &NIGHT) {
+            const bool lit = k > .4;
+            if (lit) for (Color& c : _px) c[2] = std::min(255.0, c[2] + 100);
+            deck(t, 14, 7, 8, 3, 5, lit ? Color{70, 74, 200} : _sky->cloud, lit ? Color{235, 235, 255} : _sky->edge);
+        } else {
+            if (k > 0) for (Color& c : _px) for (double& v : c) v = std::min(255.0, v + 70 * k);
+            deck(t, 14, 7, 8, 3, 5, mix(_sky->cloud, {20, 22, 34}, .4), _sky->edge);
+        }
         if (!(a < .1 || (a > .18 && a < .36))) return;
         const Color c{255, 250, 190}, side = mix({60, 60, 120}, c, .55);
         int x = 8 + static_cast<int>(hash(n) * 46);
@@ -277,13 +289,15 @@ private:
                 if (y < hit(x)) px(x, y, i % 3 ? Color{225, 225, 225} : Color{150, 160, 180});
             }
         } else if (_wx == "FOG") {
-            const Color c = _sky == &NIGHT ? Color{122, 122, 122} : Color{128, 134, 146};
+            const bool night = _sky == &NIGHT;  // solid wisps, as a thin haze would not show
+            const Color c = night ? Color{170, 175, 215} : Color{128, 134, 146};
             for (int band = 2; band < 8; ++band)
                 for (int x = 0; x < W; ++x) {
                     const double b = std::sin(x * .11 + t * (band % 2 ? -.4 : .5) + band * 2) * .5 + .5;
                     for (int y = std::max(9, band * 4); y < band * 4 + 4; ++y) {
+                        if (night && (b < .55 || y % 4 > 1)) continue;
                         Color& p = _px[y * W + x];
-                        p = mix(p, c, (.2 + .5 * b) * (y % 4 == 3 ? .6 : 1) * std::min(1.0, (y - 7) / 9.0));
+                        p = mix(p, c, night ? .75 : (.2 + .5 * b) * (y % 4 == 3 ? .6 : 1) * std::min(1.0, (y - 7) / 9.0));
                     }
                 }
         } else if (_wx == "WINDY") {

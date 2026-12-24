@@ -15,6 +15,16 @@
     {
       "name": "scene",
       "scene": "nightlid"
+    },
+    {
+      "name": "visitors",
+      "clips": [
+        "ufocow",
+        "ufoman",
+        "nightjet",
+        "searchlight"
+      ],
+      "never_mirrored": []
     }
   ]
 }

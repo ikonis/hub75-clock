@@ -8,7 +8,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { S, draw, drawCast, names } from './scenes.js';
+import { S, VISITS, draw, drawCast, names } from './scenes.js';
 
 const W = 64, H = 25, FPS = 15, FADE = 8;
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -26,6 +26,8 @@ const TITLES = {
   pollen: 'Pine Pollen', bluebonnets: 'Bluebonnets', roses: 'Tyler Roses', banner: 'Banner Plane',
   cardinal: 'Cardinal', longhorn: 'Longhorn', ducks: 'Duck Parade', mow: 'Mow Day', train: 'Freight Train',
   rex: 'T-Rex', bigfoot: 'Bigfoot', coyote: 'Coyote', raccoon: 'Trash Panda', bats: 'Bats',
+  sheep: 'Counting Sheep', sleepymoon: 'Sleepy Moon', lighthouse: 'Lighthouse', catsignal: 'Cat Signal', laundry: 'Runaway Laundry',
+  trampoline: 'Flying Trampoline', powerout: 'Power Out', cloudshapes: 'Cloud Shapes', kite: 'Kite Day',
   launch: 'Rocket Launch', windowrain: 'Rainy Window', porch: 'Porch Light', bdcake: 'Cake',
   bdballoons: 'Name Balloons', bdparade: 'Critter Parade', nyewait: 'New Year Countdown',
   xmas: 'Christmas', nyefireworks: 'New Year Eve Fireworks', nyedrop: 'Ball Drop', newyear: 'Happy New Year', peas: 'Black-Eyed Peas',
@@ -44,6 +46,17 @@ const CASTS = {
   ...Object.fromEntries(['lovebirds', 'stpat', 'egghunt', 'smallflags', 'july4', 'grill', 'lawnchair', 'pumpkin',
     'witch', 'oldglory', 'turkeyrun', 'bdballoons', 'bdparade'].map(id => [id, ['']])),
 };
+// Drawn again for dark rooms, where the panel can't show dim greys.
+const NIGHTS = ['puddles', 'frog', 'umbrella', 'treeflash', 'scaredog', 'icicles', 'slider', 'snowman', 'snowpanic', 'fogpines', 'foglights', 'trampoline'];
+// Who can drop by in which scene. Listing one twice makes it more likely.
+const BY_DAY = ['butterflies', 'jet', 'helicopter', 'rocket', 'stuntplane', 'paperplane', 'bee', 'skydiver', 'redballoon', 'dragonfly', 'blimp', 'drone', 'flyingpig'];
+const BY_NIGHT = ['ufocow', 'ufoman', 'ufoback', 'nightjet', 'searchlight', 'satellite', 'comet', 'astronaut', 'batswarm', 'rocket'];
+const UNDER_CLOUD = ['ufocow', 'ufoman', 'nightjet', 'searchlight'];
+const VISITORS = Object.fromEntries([
+  [BY_DAY, ['balloon', 'wildflowers', 'hawk', 'lake', 'banner', 'cardinal', 'longhorn', 'ducks', 'mow', 'train', 'rex', 'pollen', 'bluebonnets', 'roses', 'sunrise', 'sunset', 'puffs', 'flock', 'cloudshapes', 'kite']],
+  [BY_NIGHT, ['fireflies', 'armadillo', 'owl', 'meteor', 'possum', 'coyote', 'raccoon', 'bats', 'bigfoot', 'moonpeek', 'sheep', 'sleepymoon']],
+  [UNDER_CLOUD, ['nightlid', 'lighthouse']],
+].flatMap(([who, ids]) => ids.map(id => [id, who])));
 const BIRTHDAYS = ['bdcake', 'bdballoons', 'bdparade'];
 const EXACT = { nyedrop: 120, zrooster: 20, xmas: 30 }; // seconds that repeat exactly, so no loop search
 const differs = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 3) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
@@ -58,9 +71,9 @@ function bestLoop(all) {
     }
   return best;
 }
-function loop(id, dusk) {
-  if (EXACT[id]) return Array.from({ length: EXACT[id] * FPS }, (_, i) => draw(id, i / FPS, dusk));
-  const all = Array.from({ length: 80 * FPS }, (_, i) => draw(id, i / FPS, dusk));
+function loop(id, when) {
+  if (EXACT[id]) return Array.from({ length: EXACT[id] * FPS }, (_, i) => draw(id, i / FPS, when));
+  const all = Array.from({ length: 80 * FPS }, (_, i) => draw(id, i / FPS, when));
   const best = bestLoop(all);
   const frames = all.slice(best.a, best.a + best.n);
   // Whatever still differs fades across instead of jumping.
@@ -73,9 +86,14 @@ function loop(id, dusk) {
 
 // The same for a cast. Nothing can fade over a see-through background, so whatever still differs
 // at the end changes over pixel by pixel. See-through is the colour -1, which no real pixel has.
+function castFrame(id, t, mood, night) {
+  const { rgb, solid } = drawCast(id, t, mood, night), f = Float32Array.from(rgb);
+  solid.forEach((v, p) => { if (!v) f[p * 3] = -1; });
+  return f;
+}
 function castLoop(id, version) {
   const mood = version.match(/rough|snow/)?.[0] ?? '', night = version.endsWith('_night');
-  const at = i => { const { rgb, solid } = drawCast(id, i / FPS, mood, night); const f = Float32Array.from(rgb); solid.forEach((v, p) => { if (!v) f[p * 3] = -1; }); return f; };
+  const at = i => castFrame(id, i / FPS, mood, night);
   if (EXACT[id]) return Array.from({ length: EXACT[id] * FPS }, (_, i) => at(i));
   const all = Array.from({ length: 80 * FPS }, (_, i) => at(i));
   const best = bestLoop(all), frames = all.slice(best.a, best.a + best.n);
@@ -113,14 +131,15 @@ function encode(frames, seeThrough = false) {
   return Buffer.concat(parts);
 }
 
-const theme = (title, cameo) => JSON.stringify({
+const theme = (title, cameo, who) => JSON.stringify({
   name: title, description: cameo.cast ? 'Characters in the real weather, made by tools/scenes/bake.js' : 'Pre-drawn scene, made by tools/scenes/bake.js', background_type: 'none',
   colors: { time: '#F0F0F0', low_temp: '#00CCFF', high_temp: '#FF8C00', condition: '#909090' },
-  sun_enabled: false, moon_enabled: false, precipitation: 'none', cameos: [cameo],
+  sun_enabled: false, moon_enabled: false, precipitation: 'none', cameos: who ? [cameo, { name: 'visitors', clips: who, never_mirrored: ['blimp'].filter(v => who.includes(v)) }] : [cameo],
 }, null, 2) + '\n';
 
 const dir = arg('--private');
 let ids = dir ? BIRTHDAYS : Object.keys(S).filter(id => !BIRTHDAYS.includes(id));
+const clip = id => id.startsWith('visit_') && VISITS[id.slice(6)];
 if (arg('--only')) ids = arg('--only').split(',');
 if (dir) Object.assign(names, JSON.parse(readFileSync(join(dir, 'names.json'), 'utf8')));
 const out = dir || REPO;
@@ -128,6 +147,13 @@ for (const sub of ['scenes', 'themes']) mkdirSync(join(out, sub), { recursive: t
 
 let total = 0;
 for (const id of ids) {
+  if (clip(id)) { // no theme of its own
+    const frames = Array.from({ length: clip(id)[0] * FPS }, (_, i) => castFrame(id, i / FPS)), data = encode(frames, true);
+    writeFileSync(join(out, 'scenes', id + '.scene'), data);
+    total += data.length;
+    console.log(id.padEnd(20), `${clip(id)[0].toFixed(1)} s`.padStart(8), `${(data.length / 1024).toFixed(0)} KB`.padStart(8));
+    continue;
+  }
   if (!TITLES[id]) throw new Error('no title for ' + id);
   if (CASTS[id]) {
     for (const version of CASTS[id]) {
@@ -139,13 +165,14 @@ for (const id of ids) {
     writeFileSync(join(out, 'themes', `Scene - ${TITLES[id]}.json`), theme(`Scene - ${TITLES[id]}`, { name: 'layers', cast: id }));
     continue;
   }
-  const skies = [false]; // scenes under a daytime sky also get a dusk version
-  if (differs(draw(id, 1), draw(id, 1, true)) > 300) skies.push(true);
-  for (const dusk of skies) {
-    const file = id + (dusk ? '_dusk' : ''), title = `Scene - ${TITLES[id]}${dusk ? ' (Dusk)' : ''}`;
-    const frames = loop(id, dusk), data = encode(frames);
+  const skies = ['']; // scenes under a daytime sky also get a dusk version
+  if (differs(draw(id, 1), draw(id, 1, 'dusk')) > 300) skies.push('dusk');
+  if (NIGHTS.includes(id)) skies.push('night');
+  for (const when of skies) {
+    const file = id + (when && '_' + when), title = `Scene - ${TITLES[id]}${{ dusk: ' (Dusk)', night: ' (Night)' }[when] ?? ''}`;
+    const frames = loop(id, when), data = encode(frames);
     writeFileSync(join(out, 'scenes', file + '.scene'), data);
-    writeFileSync(join(out, 'themes', title + '.json'), theme(title, { name: 'scene', scene: file }));
+    writeFileSync(join(out, 'themes', title + '.json'), theme(title, { name: 'scene', scene: file }, VISITORS[id]));
     total += data.length;
     console.log(file.padEnd(20), `${(frames.length / FPS).toFixed(1)} s`.padStart(8), `${(data.length / 1024).toFixed(0)} KB`.padStart(8));
   }

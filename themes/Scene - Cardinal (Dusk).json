@@ -15,6 +15,27 @@
     {
       "name": "scene",
       "scene": "cardinal_dusk"
+    },
+    {
+      "name": "visitors",
+      "clips": [
+        "butterflies",
+        "jet",
+        "helicopter",
+        "rocket",
+        "stuntplane",
+        "paperplane",
+        "bee",
+        "skydiver",
+        "redballoon",
+        "dragonfly",
+        "blimp",
+        "drone",
+        "flyingpig"
+      ],
+      "never_mirrored": [
+        "blimp"
+      ]
     }
   ]
 }
