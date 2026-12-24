@@ -4,11 +4,11 @@
 //   node tools/scenes/bake.js --only owl,ufo      just these
 //   node tools/scenes/bake.js --private DIR       the birthdays in DIR/names.json, into DIR
 //
-// The file layout is described in clock-cpp/src/animations/scene.cpp.
+// The file layout is described in clock-cpp/include/ScenePlayer.h.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { S, draw, names } from './scenes.js';
+import { S, draw, drawCast, names } from './scenes.js';
 
 const W = 64, H = 25, FPS = 15, FADE = 8;
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -28,7 +28,7 @@ const TITLES = {
   rex: 'T-Rex', bigfoot: 'Bigfoot', coyote: 'Coyote', raccoon: 'Trash Panda', bats: 'Bats',
   launch: 'Rocket Launch', windowrain: 'Rainy Window', porch: 'Porch Light', bdcake: 'Cake',
   bdballoons: 'Name Balloons', bdparade: 'Critter Parade', nyewait: 'New Year Countdown',
-  nyefireworks: 'New Year Eve Fireworks', nyedrop: 'Ball Drop', newyear: 'Happy New Year', peas: 'Black-Eyed Peas',
+  xmas: 'Christmas', nyefireworks: 'New Year Eve Fireworks', nyedrop: 'Ball Drop', newyear: 'Happy New Year', peas: 'Black-Eyed Peas',
   hearts: 'Hearts', lovebirds: 'Love Birds', stpat: 'Pot of Gold', egghunt: 'Egg Hunt', smallflags: 'Small Flags',
   juneteenth: 'Juneteenth Flag', july4: 'Flag and Fireworks', grill: 'Backyard Grill', lawnchair: 'Lawn Chair',
   zeve: 'Lunar New Year Eve',
@@ -38,20 +38,30 @@ for (const animal of ['Rat', 'Ox', 'Tiger', 'Rabbit', 'Dragon', 'Snake', 'Horse'
   TITLES['z' + animal.toLowerCase()] = `Year of the ${animal}`;
   TITLES['day' + animal.toLowerCase()] = `Lunar New Year (${animal})`;
 }
+// These show only their characters, in the real weather. Each lists the versions it has.
+const CASTS = {
+  xmas: ['', '_rough', '_snow', '_night', '_rough_night', '_snow_night'],
+  ...Object.fromEntries(['lovebirds', 'stpat', 'egghunt', 'smallflags', 'july4', 'grill', 'lawnchair', 'pumpkin',
+    'witch', 'oldglory', 'turkeyrun', 'bdballoons', 'bdparade'].map(id => [id, ['']])),
+};
 const BIRTHDAYS = ['bdcake', 'bdballoons', 'bdparade'];
-const EXACT = { nyedrop: 120, zrooster: 20 }; // seconds that repeat exactly, so no loop search
+const EXACT = { nyedrop: 120, zrooster: 20, xmas: 30 }; // seconds that repeat exactly, so no loop search
 const differs = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 3) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
 
 // The scenes never repeat exactly. Look for the two moments, 20 to 60 seconds apart, that match best.
-function loop(id, dusk) {
-  if (EXACT[id]) return Array.from({ length: EXACT[id] * FPS }, (_, i) => draw(id, i / FPS, dusk));
-  const all = Array.from({ length: 80 * FPS }, (_, i) => draw(id, i / FPS, dusk));
+function bestLoop(all) {
   let best = { cost: Infinity };
   for (let a = FADE; a < 20 * FPS; a += 3)
     for (let n = 20 * FPS; n <= 60 * FPS && a + n + 1 < all.length; n++) {
       const cost = differs(all[a], all[a + n]) + n / FPS * .1;
       if (cost < best.cost) best = { cost, a, n };
     }
+  return best;
+}
+function loop(id, dusk) {
+  if (EXACT[id]) return Array.from({ length: EXACT[id] * FPS }, (_, i) => draw(id, i / FPS, dusk));
+  const all = Array.from({ length: 80 * FPS }, (_, i) => draw(id, i / FPS, dusk));
+  const best = bestLoop(all);
   const frames = all.slice(best.a, best.a + best.n);
   // Whatever still differs fades across instead of jumping.
   for (let i = 0; i < FADE; i++) {
@@ -61,17 +71,32 @@ function loop(id, dusk) {
   return frames;
 }
 
-function encode(frames) {
+// The same for a cast. Nothing can fade over a see-through background, so whatever still differs
+// at the end changes over pixel by pixel. See-through is the colour -1, which no real pixel has.
+function castLoop(id, version) {
+  const mood = version.match(/rough|snow/)?.[0] ?? '', night = version.endsWith('_night');
+  const at = i => { const { rgb, solid } = drawCast(id, i / FPS, mood, night); const f = Float32Array.from(rgb); solid.forEach((v, p) => { if (!v) f[p * 3] = -1; }); return f; };
+  if (EXACT[id]) return Array.from({ length: EXACT[id] * FPS }, (_, i) => at(i));
+  const all = Array.from({ length: 80 * FPS }, (_, i) => at(i));
+  const best = bestLoop(all), frames = all.slice(best.a, best.a + best.n);
+  for (let i = 0; i < FADE; i++) {
+    const k = (i + 1) / (FADE + 1), n = best.n - FADE + i, to = all[best.a - FADE + i];
+    frames[n] = frames[n].map((v, j) => ((Math.floor(j / 3) * 37) % 101) / 101 < k ? to[j] : v);
+  }
+  return frames;
+}
+
+function encode(frames, seeThrough = false) {
   let step = 2, key, palette;
   do {
-    step *= 2; palette = new Map();
+    step *= 2; palette = new Map(seeThrough ? [[-1, 0]] : []);
     const q = v => Math.min(255, Math.round(v / step) * step);
-    key = (f, i) => q(f[i * 3]) << 16 | q(f[i * 3 + 1]) << 8 | q(f[i * 3 + 2]);
+    key = (f, i) => f[i * 3] < 0 ? -1 : q(f[i * 3]) << 16 | q(f[i * 3 + 1]) << 8 | q(f[i * 3 + 2]);
     for (const f of frames) for (let i = 0; i < W * H && palette.size <= 256; i++) { const c = key(f, i); if (!palette.has(c)) palette.set(c, palette.size); }
   } while (palette.size > 256);
 
-  const parts = [Buffer.from(['S', 'C', 'N', '1'].map(c => c.charCodeAt(0)).concat(W, H, FPS, palette.size - 1, frames.length & 255, frames.length >> 8))];
-  parts.push(Buffer.from([...palette.keys()].flatMap(c => [c >> 16, c >> 8 & 255, c & 255])));
+  const parts = [Buffer.from(['S', 'C', 'N', seeThrough ? '2' : '1'].map(c => c.charCodeAt(0)).concat(W, H, FPS, palette.size - 1, frames.length & 255, frames.length >> 8))];
+  parts.push(Buffer.from([...palette.keys()].flatMap(c => c < 0 ? [0, 0, 0] : [c >> 16, c >> 8 & 255, c & 255])));
   let before = null;
   for (const f of frames) {
     const now = Array.from({ length: W * H }, (_, i) => palette.get(key(f, i))), out = [];
@@ -88,10 +113,10 @@ function encode(frames) {
   return Buffer.concat(parts);
 }
 
-const theme = (title, file) => JSON.stringify({
-  name: title, description: 'Pre-drawn scene, made by tools/scenes/bake.js', background_type: 'none',
+const theme = (title, cameo) => JSON.stringify({
+  name: title, description: cameo.cast ? 'Characters in the real weather, made by tools/scenes/bake.js' : 'Pre-drawn scene, made by tools/scenes/bake.js', background_type: 'none',
   colors: { time: '#F0F0F0', low_temp: '#00CCFF', high_temp: '#FF8C00', condition: '#909090' },
-  sun_enabled: false, moon_enabled: false, precipitation: 'none', cameos: [{ name: 'scene', scene: file }],
+  sun_enabled: false, moon_enabled: false, precipitation: 'none', cameos: [cameo],
 }, null, 2) + '\n';
 
 const dir = arg('--private');
@@ -104,13 +129,23 @@ for (const sub of ['scenes', 'themes']) mkdirSync(join(out, sub), { recursive: t
 let total = 0;
 for (const id of ids) {
   if (!TITLES[id]) throw new Error('no title for ' + id);
+  if (CASTS[id]) {
+    for (const version of CASTS[id]) {
+      const frames = castLoop(id, version), data = encode(frames, true);
+      writeFileSync(join(out, 'scenes', id + version + '.scene'), data);
+      total += data.length;
+      console.log((id + version).padEnd(20), `${(frames.length / FPS).toFixed(1)} s`.padStart(8), `${(data.length / 1024).toFixed(0)} KB`.padStart(8));
+    }
+    writeFileSync(join(out, 'themes', `Scene - ${TITLES[id]}.json`), theme(`Scene - ${TITLES[id]}`, { name: 'layers', cast: id }));
+    continue;
+  }
   const skies = [false]; // scenes under a daytime sky also get a dusk version
   if (differs(draw(id, 1), draw(id, 1, true)) > 300) skies.push(true);
   for (const dusk of skies) {
     const file = id + (dusk ? '_dusk' : ''), title = `Scene - ${TITLES[id]}${dusk ? ' (Dusk)' : ''}`;
     const frames = loop(id, dusk), data = encode(frames);
     writeFileSync(join(out, 'scenes', file + '.scene'), data);
-    writeFileSync(join(out, 'themes', title + '.json'), theme(title, file));
+    writeFileSync(join(out, 'themes', title + '.json'), theme(title, { name: 'scene', scene: file }));
     total += data.length;
     console.log(file.padEnd(20), `${(frames.length / FPS).toFixed(1)} s`.padStart(8), `${(data.length / 1024).toFixed(0)} KB`.padStart(8));
   }

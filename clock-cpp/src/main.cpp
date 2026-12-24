@@ -870,6 +870,10 @@ static void mqttOnMessage(mosquitto* mosq, void* obj,
                 (*ctx->cfg)["animation"]["fps"] = f;
                 g_fps.store(f);
             }
+            if (payload.contains("sky") && payload["sky"].is_string())
+                ctx->animator->sky = payload["sky"].get<std::string>();
+            if (payload.contains("weather") && payload["weather"].is_string())
+                ctx->animator->skyWeather = payload["weather"].get<std::string>();
             if (payload.contains("theme")) {
                 std::string name = payload["theme"].get<std::string>();
                 ctx->animator->setTheme(name, *ctx->themeLoader);

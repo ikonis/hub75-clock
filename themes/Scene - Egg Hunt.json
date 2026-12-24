@@ -1,6 +1,6 @@
 {
   "name": "Scene - Egg Hunt",
-  "description": "Pre-drawn scene, made by tools/scenes/bake.js",
+  "description": "Characters in the real weather, made by tools/scenes/bake.js",
   "background_type": "none",
   "colors": {
     "time": "#F0F0F0",
@@ -13,8 +13,8 @@
   "precipitation": "none",
   "cameos": [
     {
-      "name": "scene",
-      "scene": "egghunt"
+      "name": "layers",
+      "cast": "egghunt"
     }
   ]
 }

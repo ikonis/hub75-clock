@@ -30,6 +30,8 @@ public:
     int                     animTop;     // first pixel row used by animations
     int                     animBottom;  // last  pixel row used by animations
     std::string             condition;   // current weather condition string
+    std::string             sky;         // dawn, day, dusk or night; for the layers animation
+    std::string             skyWeather;  // the weather it shows; empty = condition
     std::optional<Theme>    currentTheme;
     int                     frame     = 0;
     nlohmann::json          cfg;        // full config tree

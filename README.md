@@ -274,6 +274,14 @@ node tools/scenes/bake.js --only owl   # just one
 
 They play by the system clock rather than by frames, so all clocks stay in step whatever their frame rates. `Scene - Ball Drop` relies on that: select it during 23:59 and the ball lands at midnight.
 
+**Holidays in the real weather.** Some themes, such as `Scene - Christmas`, hold only the characters (`CASTS` in the baker). The clock draws the sky and the weather around them:
+
+```json
+{ "name": "layers", "cast": "xmas" }
+```
+
+Send the sky and weather to the config topic along with the theme: `{"theme": "Scene - Christmas", "sky": "dusk", "weather": "SNOW"}`. `sky` is `dawn`, `day`, `dusk` or `night`. `weather` is a condition name; an empty one means the condition from the weather topic. Without a `sky` it is day. A cast can have extra versions, chosen by name: `_rough` (sleet, storm, wind), `_snow` and `_night`.
+
 **Things that shouldn't be public**, such as birthday names, go in `/etc/hub75-clock/private/scenes` and `/etc/hub75-clock/private/themes` on the clock. Every update copies them back over the installed files. Make them with `node tools/scenes/bake.js --private DIR`, where `DIR/names.json` holds the names.
 
 ---
