@@ -1,5 +1,7 @@
 # Animations
 
+Most themes in this repo play **scenes**: pictures drawn ahead of time by `tools/scenes`, with no C++ to write. If you want to add something new, start there; see Scenes in the [README](../README.md#scenes). This page is about the code that plays them, and the older animations that are drawn live.
+
 Animations are compiled from `clock-cpp/src/animations/*.cpp`. Changing one needs `make update` so the clock is rebuilt. Theme, sprite and sprite-animation JSON edits don't need a rebuild.
 
 Animations are triggered as **cameos** inside theme JSON files. See `docs/themes.md` for how to add them to a theme.
@@ -13,16 +15,16 @@ The generic `sprite` cameo can run editable JSON assets.
 Single sprite:
 
 ```json
-{"name": "sprite", "sprite": "rocket", "chance_per_minute": 4}
+{"name": "sprite", "sprite": "my_sprite", "chance_per_minute": 4}
 ```
 
 Sprite-animation timeline:
 
 ```json
-{"name": "sprite", "animation": "bat_swarm", "chance_per_minute": 4}
+{"name": "sprite", "animation": "my_animation", "chance_per_minute": 4}
 ```
 
-Sprite art lives in `/etc/hub75-clock/sprites/*.json`. Timeline/movement files live in `/etc/hub75-clock/sprite-animations/*.json`. These JSON files can be edited and uploaded without recompiling the C++ clock. Runtime code changes still require `make update`.
+Sprite art lives in `/etc/hub75-clock/sprites/*.json`. Timeline/movement files live in `/etc/hub75-clock/sprite-animations/*.json`. Put them in the repo's `sprites/` and `sprite-animations/` folders, which start out empty: an update makes the installed folders match the repo.
 
 The editable path is best for small sprite motion such as flybys, simple swarms, blinking characters, and tiny foreground vignettes. Particle-heavy effects such as weather, fireworks, lightning, and complex procedural movement should remain code-driven animations.
 
@@ -35,7 +37,7 @@ The editable path is best for small sprite motion such as flybys, simple swarms,
 3. Give it a unique `name()` and a `create_...` function, then declare and list that function in `clock-cpp/src/CameoManager.cpp`.
 4. Add the name to a theme's `cameos` list, then run `make update`.
 
-Movement is per frame, so an animation moves faster on a clock that draws more frames per second.
+Movement in most of them is per frame, so they move faster on a clock that draws more frames per second. `scene`, `layers` and `visitors` go by the system clock instead, which keeps several clocks in step.
 
 ---
 
@@ -75,13 +77,23 @@ Draw order each frame: background fill -> celestial cameos (`stars`, `shooting_s
 
 ## Drawing area
 
-Draw with `render::SetPixel(canvas, x, y, r, g, b)`. On a 64×32 panel, rows 0–7 are the top row of text and must stay clear; animations use `animTop` (8) to `animBottom` (31).
+Draw with `render::SetPixel(canvas, x, y, r, g, b)`. On a 64×32 panel, rows 0–6 are the top row of text and must stay clear; animations use `animTop` (7) to `animBottom` (31).
 
 ---
 
 ## Built-in animations reference
 
 Sources are in `clock-cpp/src/animations/`.
+
+### Scenes
+
+These three play files from `/etc/hub75-clock/scenes/`. All are **persistent** and need no `chance_per_minute`.
+
+| File | Name | Fields | Description |
+|---|---|---|---|
+| `scene.cpp` | `scene` | `scene`: file name without `.scene` | Plays one pre-drawn scene that fills everything below the top row. |
+| `layers.cpp` | `layers` | `cast`: file name without `.scene` | Puts see-through characters into live weather. The sky and weather come with the theme over MQTT. |
+| `visitors.cpp` | `visitors` | `clips`: names of `visit_*.scene` files. `never_mirrored`: the ones that may only fly left to right | Time is cut into slots of 40 seconds. In four out of five, somebody crosses. List it after `scene`, so that it is drawn on top. |
 
 ### Space / Night
 
@@ -102,7 +114,7 @@ Celestial animations are drawn before sun/moon and clouds so meteors appear to f
 |---|---|---|---|---|
 | `clouds.cpp` | `clouds` | _(any)_ | Day, Sunrise, Sunset, Late Evening | **Persistent.** Drifting clouds plus optional precipitation particles. Count, size, and speed driven by `cloud_density`/`cloud_speed`. Precipitation type set by `precipitation` field (`"none"`, `"rain"`, `"heavy_rain"`, `"tstorm"`, `"snow"`, `"sleet"`). Tstorm mode adds random lightning bolts and background flash. All particles are owned by their parent cloud and wrap with it. |
 | `airplane.cpp` | `airplane` | _(any)_ | Day, Sunrise, Sunset | 8px fuselage + wings + windows, random left/right direction, mirrors sprite to face direction of travel. |
-| `sprite.cpp` | `sprite` | _(any)_ | _(any)_ | Generic JSON sprite cameo. Loads art from `/etc/hub75-clock/sprites/`; use theme JSON such as `{ "name": "sprite", "sprite": "rocket", "chance_per_minute": 4 }`. |
+| `sprite.cpp` | `sprite` | _(any)_ | _(any)_ | Generic JSON sprite cameo. Loads art from `/etc/hub75-clock/sprites/`; see [Editable sprite cameos](#editable-sprite-cameos). |
 | `test_plane.cpp` | `testPlane` | _(any)_ | Day, Sunrise, Sunset | Test cameo that renders the airplane JSON sprite with alpha pixels and mirrors it to match travel direction. |
 | `bird_flock.cpp` | `bird_flock` | _(any)_ | Day | V-formation of 5–7 birds with alternating flap frames. |
 | `butterfly.cpp` | `butterfly` | CLEAR | Day | Open/closed wing frames every 5 ticks, sine wave vertical drift, orange. |
@@ -115,7 +127,7 @@ Celestial animations are drawn before sun/moon and clouds so meteors appear to f
 | File | Name | Conditions | Themes | Description |
 |---|---|---|---|---|
 | `rainbow.cpp` | `rainbow` | CLEAR, PARTLYCLOUDY | Day | ROYGBIV arc using radius math per band, 2px thick, fade in 15 / hold 45 / fade out 15 frames. |
-| `firefly.cpp` | `firefly` | CLEAR | Night, Late Evening | 6–8 dots with independent sine-phase blink, slow random drift, yellow-green, 2px tall. |
+| `firefly.cpp` | `firefly` | CLEAR | Night, Late Evening | **Persistent.** 6–8 dots with independent sine-phase blink, slow random drift, yellow-green, 2px tall. |
 | `snowman.cpp` | `snowman` | SNOW | _(any)_ | Pixel-art snowman lower-right corner, fade in 20 / hold 90 / fade out 20 frames, flickering eyes. |
 
 ### Holiday (layer: foreground)
@@ -131,6 +143,7 @@ Celestial animations are drawn before sun/moon and clouds so meteors appear to f
 
 | File | Name | Conditions | Themes | Description |
 |---|---|---|---|---|
+| `snake.cpp` | `snake` | _(any)_ | _(any)_ | **Persistent.** A game of Snake that plays itself. |
 | `rocket.cpp` | `rocket` | _(any)_ | _(any)_ | 3×7px rocket sprite, accelerates upward from a random X position, flame trail below, exits top. |
 | `submarine.cpp` | `submarine` | _(any)_ | Day | Long hull + conning tower + periscope, slow left-to-right with slight sine wave. |
 | `ghost.cpp` | `ghost` | _(any)_ | Night, Late Evening | Pac-Man ghost (7×8px): Blinky/Pinky/Inky/Clyde colors, directional pupils, scalloped bottom, sine float. |
@@ -172,5 +185,6 @@ Only one cameo runs at a time. While one is active, rolls for all cameos are ski
 
 ## Tips
 
-- **Keep animations entirely within the animation zone.** The banner rows (0–7) must stay intact. Always guard pixel writes with the `anim_top` / `anim_bottom` check.
+- **Look at it in the dark.** At brightness 1 a color channel below 113 shows as black, at brightness 2 below 57. Dim greys disappear first.
+- **Keep animations entirely within the animation zone.** The banner rows (0–6) must stay intact. Always guard pixel writes with the `animTop` / `animBottom` check.
 - **Test a change** by running `make update` on a clock and watching `make logs`.

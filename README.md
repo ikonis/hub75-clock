@@ -1,10 +1,11 @@
 # HUB75 Smart Clock
 
+![Twelve of the scenes: a balloon with a jet, a longhorn, rain, Christmas in the snow, a UFO taking a cow, the dog signal and more](docs/scenes.png)
 
-I built this as a bedside clock and it got out of hand. It's a 64×32 HUB75 LED matrix running on a Raspberry Pi 4, showing the time and animated weather conditions pulled from Home Assistant. The LD2410C mmWave sensor handles presence detection, a VEML7700 reads ambient light, and a PIR catches motion. Everything talks to HA over MQTT and shows up as a native device with auto-discovered entities.
+I built this as a bedside clock and it got out of hand. It's a 64×32 HUB75 LED matrix running on a Raspberry Pi 4, showing the time over pixel-art scenes that follow the weather forecast, the time of day and the holidays, all picked by Home Assistant. The LD2410C mmWave sensor handles presence detection, a VEML7700 reads ambient light, and a PIR catches motion. Everything talks to HA over MQTT and shows up as a native device with auto-discovered entities.
 Configuration is all YAML. Fonts, colors, brightness curves, which sensors are connected.
 
-The clock is written in C++ and runs on a Pi 4 and on a Pi Zero W. The older Python version works well on modern Pis; it now lives in its own legacy repo.
+The clock is written in C++ and runs on a Pi 4 and on a Pi Zero W. The older Python version is still in this repo's history, up to commit `3d29c78`.
 
 Parts of this codebase were written with AI assistance. I have tested it on my own hardware but please audit the code before running it on yours.
 
@@ -249,13 +250,13 @@ Distances in the tuner are shown in feet. The LD2410 stores normal gate sensitiv
 
 ## Sprites
 
-Themes can use JSON sprites through the generic `sprite` cameo:
+Themes can also show small JSON sprites. The clock's own themes no longer use any, so `sprites/` and `sprite-animations/` start out empty:
 
 ```json
-{ "name": "sprite", "sprite": "rocket", "chance_per_minute": 4 }
+{ "name": "sprite", "sprite": "my_sprite", "chance_per_minute": 4 }
 ```
 
-Sprites live in `sprites/` and frame-by-frame animations in `sprite-animations/`. Pixels use `null` for transparent, `#RRGGBB` for solid and `#RRGGBBAA` for blended color. The browser editors for these files are in the legacy repo.
+Sprites live in `sprites/` and frame-by-frame animations in `sprite-animations/`. Pixels use `null` for transparent, `#RRGGBB` for solid and `#RRGGBBAA` for blended color.
 
 ### Scenes
 
@@ -290,7 +291,7 @@ Send the sky and weather to the config topic along with the theme: `{"theme": "S
 
 The clips are `VISITS` in `tools/scenes/scenes.js`, and `VISITORS` in the baker says who can turn up where. The pick follows the wall clock, so several clocks show the same visitor together.
 
-**Dark rooms.** At brightness 1 the panel can't show any colour channel below 113, at brightness 2 none below 57. Dim greys turn black, so scenes listed under `NIGHTS` in the baker also get a ` (Night)` version in colours that survive.
+**Dark rooms.** At brightness 1 the panel can't show any color channel below 113, at brightness 2 none below 57. Dim greys turn black, so scenes listed under `NIGHTS` in the baker also get a ` (Night)` version in colors that survive.
 
 **Things that shouldn't be public**, such as birthday names, go in `/etc/hub75-clock/private/scenes` and `/etc/hub75-clock/private/themes` on the clock. Every update copies them back over the installed files. Make them with `node tools/scenes/bake.js --private DIR`, where `DIR/names.json` holds the names.
 
@@ -415,8 +416,9 @@ Sensors for disabled hardware (e.g. `veml7700_enabled: false`) are not registere
 |---|---|
 | `clock/weather` | `{"low_temp": 68, "high_temp": 88, "condition": "TSTORM", "outdoor_temp": 64}` |
 | `clock/weather` | `{"lines": [{"text": "CLEAR"}, {"text": "GOAT羊", "color": "#FFC828"}]}` — for special days: the top row rolls through the temperature and these lines instead of the condition. `[]` turns it off. Chinese is limited to the characters in `fonts/clock-chinese-7x7.bdf` |
+| `clock/config` | `{"theme": "Scene - Christmas", "sky": "dusk", "weather": "SNOW"}` — theme, with the sky and weather for [holiday scenes](#scenes) |
 | `clock/config` | `{"brightness": 40}` — brightness; additional config keys documented in `config.example.yaml` |
-| `{client_id}/theme/set` | Theme name string, e.g. `"Rainy Night"` — per-clock, uses `mqtt.client_id` from config |
+| `{client_id}/theme/set` | Theme name string, e.g. `"Scene - Balloon"` — per-clock, uses `mqtt.client_id` from config |
 | `clock/alert` | `{"message": "Tornado Warning - County - until 4:45 PM", "expires": "2026-04-25T16:45:00-05:00"}` |
 | `clock/alert` | `{"clear": true}` to dismiss |
 
@@ -427,7 +429,7 @@ Minimal generic HA service calls:
 action: mqtt.publish
 data:
   topic: hub75_clock/theme/set
-  payload: "Night - Clear"
+  payload: "Scene - Fireflies"
 ```
 
 ```yaml
@@ -454,9 +456,9 @@ data:
   topic: hub75_clock/theme/set
   payload: >
     {% if is_state('sun.sun', 'below_horizon') %}
-      Night - Clear
+      Scene - Fireflies
     {% else %}
-      Day - Clear
+      Scene - Balloon
     {% endif %}
 ```
 
@@ -472,18 +474,21 @@ data:
 
 ### Weather Conditions
 
-If you publish weather data, the clock expects a condition string. The optional example script `clocks_select_theme` maps condition + daypart to a matching theme name, but you can use any mapping you like or select themes manually.
+If you publish weather data, the clock expects a condition string, which it shows in the top row. Picking a theme to go with it is up to you. The example script `01b_select_theme_script.yaml` takes turns, a new scene each hour:
 
-| Condition | Day-side theme | Night-side theme |
+| Condition | By day | After dark |
 |---|---|---|
-| `CLEAR` / `SUNNY` / `PARTLYCLOUDY` | Day / Sunrise / Sunset | Night / Late Evening |
-| `CLOUDY` / `FOG` / `SMOKE` / `DUST` / `WINDY` | Day (overcast sky) | Night (no stars) |
-| `RAIN` / `FLOOD` | Rainy Day | Rainy Night |
-| `TSTORM` / `HURRICANE` / `TROPICAL_STORM` | Stormy Day | Stormy Night |
-| `SNOW` / `BLIZZARD` | Snowy Day | Snowy Night |
-| `SLEET` / `ICE` / `FREEZING_DRIZZLE` / `FREEZING_RAIN` | Sleety Day | Rainy Night |
+| `CLEAR` / `SUNNY` | Balloon, Longhorn, Lake Day, T-Rex... | Fireflies, Pine Owl, Shooting Star, Bats... |
+| `PARTLYCLOUDY` | Puffs, Flock, Cloud Shapes, Kite Day | Moon Peek, Counting Sheep, Sleepy Moon |
+| `CLOUDY` / `SMOKE` / `DUST` | Grey Lid, Sun Glow | Night Lid, Lighthouse, Dog Signal |
+| `WINDY` | Blown Leaves, Runaway Hat, Flying Trampoline, Kite Day | Moon Peek, Runaway Laundry, Flying Trampoline |
+| `FOG` | Foggy Pines, Headlights | the same, in night colors |
+| `RAIN` / `FLOOD` | Puddles, Frog Hop, Umbrella Dash | the same, plus Rainy Window |
+| `TSTORM` / `HURRICANE` / `TROPICAL_STORM` | Treeline Flash, Scared Dog, Rolling Thunder | Rolling Thunder, Power Out |
+| `SNOW` / `BLIZZARD` | Tiny Snowman, Snow Panic | the same, in night colors |
+| `SLEET` / `ICE` / `FREEZING_RAIN` / `FREEZING_DRIZZLE` | Icicles, Slider | the same, in night colors |
 
-All precipitation (rain drops, snow flakes, sleet, lightning) is rendered by the `clouds` animation via the `precipitation` field in the theme JSON. See `docs/themes.md` for the full field reference.
+There are scenes for the usual US holidays and Lunar New Year too. See `themes/` for all of them, and `docs/themes.md` for making your own.
 
 In the included `02_push_weather.yaml` example, condition is the most severe expected in the next 12 hours, not just the current moment.
 
@@ -507,7 +512,24 @@ While a warning is active, a scrolling banner replaces the top row: white on red
 4. Settings → Devices & Services → Add Integration → NWS Alerts
 5. Configure with your GPS coordinates or county code
 
-Tornado Warnings (white on red) and Severe Thunderstorm Warnings (black on amber) scroll across the top row until they expire.
+Then adapt `automations/03_alerts.yaml`.
+
+### Mentioning the smaller stuff once
+
+A heat advisory or a freeze warning doesn't need to stay up all day. To let a message roll by a single time, publish it **without** `retain` and with an `expires` just long enough for one pass. The text moves 25 pixels a second, so that is `(64 + 4 × letters) / 25` seconds from now. Send it again every 15 minutes or so while the alert lasts. A few spaces at the end of the message keep a second pass from peeking in:
+
+```yaml
+action: mqtt.publish
+data:
+  topic: clock/alert
+  retain: false
+  payload: >
+    {% set text = 'HEAT ADVISORY until 8:00 PM' %}
+    {{ {'message': text ~ '          ',
+        'expires': (now() + timedelta(seconds=(64 + 4 * text | length) / 25 + 1)).isoformat(timespec='seconds')} | to_json }}
+```
+
+Don't send one while a serious warning is up; the newest message wins.
 
 To manually test the alert:
 ```bash
@@ -566,7 +588,7 @@ hub75-clock/
 ├── tools/                   LD2410 tuner, scene drawing and baking
 ├── automations/             Optional Home Assistant examples
 ├── case/                    Printable enclosure
-└── docs/                    Themes, animations, wiring, Pi Zero W
+└── docs/                    Themes, animations, Adafruit HAT, Pi Zero W
 ```
 
 ---

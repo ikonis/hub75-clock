@@ -4,8 +4,8 @@
 # This is an example, not required clock plumbing.
 #
 # It sets brightness and calls script.clocks_select_theme whenever the sun
-# rises/sets, HA starts, the clock comes online, or the optional weather
-# condition helper changes.
+# rises/sets, HA starts, the clock comes online, the optional weather
+# condition helper changes, or a new hour brings the next scene.
 #
 # Customize these before use:
 #   input_select.clock_daypart          optional helper: Day, Evening, Night, Away
@@ -42,6 +42,9 @@ triggers:
   - trigger: state
     entity_id: input_text.clock_condition
     id: condition_change
+  - trigger: time_pattern
+    hours: "/1"
+    id: next_scene
 actions:
   - variables:
       daypart: "{{ states('input_select.clock_daypart') }}"

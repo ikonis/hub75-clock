@@ -8,14 +8,16 @@ Themes control the background, text colors, and animation behavior of the clock 
 
 Built-in themes are installed to `/etc/hub75-clock/themes/` by `install.sh`. That is also where the clock reads them from at runtime. Add your own `.json` files to the same directory.
 
+The `Scene - ...` themes are written by `tools/scenes/bake.js`, so change them there; see Scenes in the [README](../README.md#scenes). Some come in two versions: `(Dusk)` for around sunrise and sunset, `(Night)` for dark rooms. The rest of this page is for themes you write by hand.
+
 ```
 /etc/hub75-clock/themes/
-├── Day - Clear.json
-├── Day - Rain.json
-├── Evening - Clear.json
-├── Night - Partly Cloudy.json
 ├── Away.json
-├── Test - shooting_star.json
+├── Scene - Balloon.json
+├── Scene - Balloon (Dusk).json
+├── Scene - Fireflies.json
+├── Scene - Puddles (Night).json
+├── ...
 └── your_custom_theme.json   ← drop it here
 ```
 
@@ -33,12 +35,12 @@ The repo ships the themes under `themes/`. `make update` makes the installed fol
 # Plain string
 mosquitto_pub -h <broker> -u <user> -P <pass> \
   -t hub75_clock/theme/set \
-  -m 'Night'
+  -m 'Scene - Fireflies'
 
 # JSON object
 mosquitto_pub -h <broker> -u <user> -P <pass> \
   -t hub75_clock/theme/set \
-  -m '{"theme": "Night"}'
+  -m '{"theme": "Scene - Fireflies"}'
 ```
 
 The clock publishes the active theme name to `hub75_clock/theme/state` (retained) so the HA select entity stays in sync.
@@ -62,7 +64,7 @@ Every field except `name` is optional. Omitting a field uses the default.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `background_type` | string | `"solid"` | `"solid"` fills the animation zone with a single color. `"gradient"` blends between two colors with a split point. |
+| `background_type` | string | `"solid"` | `"solid"` fills the animation zone with a single color. `"gradient"` blends between two colors with a split point. `"none"` draws no background, for themes whose scene fills everything. |
 | `background_color` | hex string | `"#000820"` | Fill color when `background_type` is `"solid"`. |
 | `background_top` | hex string | `"#0F0019"` | Top color when `background_type` is `"gradient"`. |
 | `background_bottom` | hex string | `"#3C1400"` | Bottom color when `background_type` is `"gradient"`. |
@@ -105,37 +107,9 @@ Example:
 ]
 ```
 
-**Built-in animations** (installed to `/etc/hub75-clock/animations/` by `install.sh`):
+The names, what each one does, and extra fields for some of them are in [Animations](animations.md#built-in-animations-reference).
 
-| Name | Layer | Conditions | Themes | Description |
-|---|---|---|---|---|
-| `stars` | celestial | CLEAR, PARTLYCLOUDY | Night, Late Evening | **Persistent** - add without `chance_per_minute`. Twinkling star field rendered before the sun/moon layer. |
-| `clouds` | foreground | _(any)_ | Day, Sunrise, Sunset, Late Evening | **Persistent** — add without `chance_per_minute`. Handles clouds AND all precipitation (rain, tstorm with lightning, snow, sleet). Driven by `cloud_density`, `cloud_speed`, `precipitation`, and `colors.cloud_day`. |
-| `shooting_star` | celestial | CLEAR, PARTLYCLOUDY | Night, Late Evening | Fast diagonal streak with fading tail |
-| `ufo` | foreground | CLEAR, PARTLYCLOUDY | Night, Late Evening | Saucer silhouette, cycling belly lights, occasional tractor beam abduction |
-| `satellite` | celestial | CLEAR | Night | ISS-silhouette cross, diagonal slow pass |
-| `meteor` | celestial | CLEAR | Night, Late Evening | Fast bidirectional diagonal with orange/red history trail |
-| `comet` | celestial | CLEAR | Night | Slow diagonal with blue-white gradient tail |
-| `airplane` | foreground | _(any)_ | Day, Sunrise, Sunset | Fuselage + wings + windows, mirrors to face direction of travel |
-| `bird_flock` | foreground | _(any)_ | Day | V-formation of 5–7 birds with alternating flap frames |
-| `butterfly` | foreground | CLEAR | Day | Open/closed wing frames, sine wave vertical drift, orange |
-| `flutterflies` | foreground | CLEAR | Day | **Persistent** - add without `chance_per_minute`. Small pastel butterfly group with gentle wandering motion |
-| `hot_air_balloon` | foreground | CLEAR, PARTLYCLOUDY | Day, Sunrise | 7×10px balloon with ROYGBIV stripes, drifts upward |
-| `tumbleweed` | foreground | _(any)_ | Day | Rolling circle with rotation transform, slight bounce |
-| `rainbow` | foreground | CLEAR, PARTLYCLOUDY | Day | ROYGBIV arc, 2px thick bands, fade in/hold/fade out |
-| `firefly` | foreground | CLEAR | Night, Late Evening | 6–8 dots, independent sine-phase blink, slow drift, 2px tall |
-| `snowman` | foreground | SNOW | _(any)_ | Pixel-art snowman, lower-right corner, fade in/out |
-| `santa` | foreground | _(any)_ | Night, Late Evening | Sleigh + reindeer silhouette, right-to-left, sine altitude |
-| `fireworks` | foreground | _(any)_ | _(any)_ | 1–3 physics-based rockets, 16–20 sparks each with velocity tails |
-| `jack_o_lantern` | foreground | _(any)_ | Night, Late Evening | 9×7px pumpkin with triangle eyes and zigzag mouth, fade in/out |
-| `easter_egg` | foreground | _(any)_ | Day | 6×8px striped oval, bounces left-to-right |
-| `rocket` | foreground | _(any)_ | _(any)_ | 3×7px rocket, accelerates upward from random X, flame trail |
-| `submarine` | foreground | _(any)_ | Day | Long hull + conning tower + periscope, slow left-to-right |
-| `ghost` | foreground | _(any)_ | Night, Late Evening | Pac-Man ghost (Blinky/Pinky/Inky/Clyde colors), directional pupils, sine float |
-
-The `layer` column shows when the animation is drawn relative to sun/moon and weather particles. `celestial` renders before sun/moon and clouds; `foreground` renders after clouds. See `docs/animations.md` for details.
-
-See `docs/animations.md` for the drop-in animation interface and how to write your own.
+Persistent ones, which need no `chance_per_minute`: `scene`, `layers`, `visitors`, `stars`, `clouds`, `firefly`, `flutterflies`, `snake`. A theme can have several; they are drawn in the order you list them.
 
 ### Clouds and precipitation
 
@@ -256,14 +230,14 @@ No restart or C++ recompile is required for normal theme JSON edits. New C++ ani
   "description": "Dark stormy sky with lightning",
 
   "background_type": "solid",
-  "background_color": "#010004",
+  "background_color": "#02021C",
 
   "colors": {
-    "time":      "#383838",
-    "low_temp":  "#001C2A",
-    "high_temp": "#2A1100",
-    "condition": "#141418",
-    "cloud_day": "#1C1C24"
+    "time":      "#F0F0F0",
+    "low_temp":  "#00CCFF",
+    "high_temp": "#FF8C00",
+    "condition": "#909090",
+    "cloud_day": "#1E2084"
   },
 
   "cameos": [{"name": "clouds"}],
@@ -279,9 +253,9 @@ No restart or C++ recompile is required for normal theme JSON edits. New C++ ani
 
 **Field-by-field notes:**
 
-- `background_color: "#010004"`: near-black with a faint purple tint. Keeps the panel very dim.
-- `colors.time: "#383838"`: dark grey — a bright clock face is intrusive at night.
-- `colors.cloud_day: "#1C1C24"`: very dark clouds, barely visible — storm clouds blocking all light.
+- `background_color: "#02021C"`: a very dark blue. In a dark room it shows as black.
+- `colors.time: "#F0F0F0"`: bright on purpose. Turn the clock's brightness down at night, not its colors.
+- `colors.cloud_day: "#1E2084"`: deep blue. Dark grey clouds would vanish at low brightness.
 - `precipitation: "tstorm"`: heavy rain particles plus random lightning bolts with a brief background flash. Lightning interval is 8–15 seconds.
 - `cloud_density: "dense"` + `cloud_speed: "fast"`: 7 fast-moving clouds feel stormy and oppressive.
 - No `stars` cameo: no stars; total overcast.
@@ -290,7 +264,7 @@ No restart or C++ recompile is required for normal theme JSON edits. New C++ ani
 
 ## Tips
 
-- **Keep colors dim for night themes.** Time and temperature colors in the `#303030`–`#606060` range are readable without lighting up a dark room. Use `#F0F0F0` only for daytime themes.
+- **Dim the clock, not the colors.** At brightness 1 the panel can't show a color channel below 113 (`71` in hex), at brightness 2 none below 57 (`39`). Dark greys turn black. For night themes use strong colors on black, and let Home Assistant lower the brightness.
 
 - **Condition overrides are the right place for weather-reactive backgrounds.** A day theme might have a bright blue sky by default but darken to near-black during TSTORM. That way you get one theme that adapts rather than needing separate themes for every combination of time-of-day and weather.
 
@@ -298,4 +272,4 @@ No restart or C++ recompile is required for normal theme JSON edits. New C++ ani
 
 - **You can have as many themes as you want.** The HA select entity updates its options list automatically. There is no limit.
 
-- **Drop a theme file in place to update it.** The watchdog detects the write and reloads. If the active theme was modified, it stays active with the new settings applied immediately.
+- **Drop a theme file in place to update it.** The clock notices the change and reloads. If the active theme was modified, it stays active with the new settings applied immediately.

@@ -18,14 +18,14 @@
 #
 # How it works:
 #   Reads optional helpers input_select.clock_daypart and
-#   input_text.clock_condition, maps them to a theme name, and publishes to one
-#   clock topic. Duplicate the mqtt.publish action for additional clocks.
+#   input_text.clock_condition, picks a scene that fits, and publishes to one
+#   clock topic. Each hour brings the next scene of the list. Duplicate the mqtt.publish action for additional clocks.
 #
 # Optional daypart values:
 #   Day, Early Morning, Evening, Late Evening, Night, Away
 #
 # Optional condition values:
-#   SUNNY, CLEAR, PARTLYCLOUDY, CLOUDY, RAIN, TSTORM, SNOW, SLEET
+#   SUNNY, CLEAR, PARTLYCLOUDY, CLOUDY, WINDY, FOG, RAIN, TSTORM, SNOW, SLEET
 #
 # Customize:
 #   YOUR_CLOCK_CLIENT_ID/theme/set must match mqtt.client_id in config.yaml.
@@ -41,64 +41,35 @@ clocks_select_theme:
         theme: >
           {% set daypart = states('input_select.clock_daypart') | trim %}
           {% set raw = states('input_text.clock_condition') | upper | trim %}
-
-          {% set ns = namespace(cl='Clear') %}
-          {% if raw in ['CLEAR', 'SUNNY'] %}
-            {% set ns.cl = 'Clear' %}
-          {% elif raw == 'PARTLYCLOUDY' %}
-            {% set ns.cl = 'Partly Cloudy' %}
-          {% elif raw in ['CLOUDY', 'FOG', 'SMOKE', 'DUST', 'WINDY', 'EXCEPTIONAL'] %}
-            {% set ns.cl = 'Cloudy' %}
+          {% set dark = daypart in ['Late Evening', 'Night'] %}
+          {% set dusk = daypart in ['Early Morning', 'Evening'] %}
+          {% set night = ' (Night)' if dark else '' %}
+          {% set low = ' (Dusk)' if dusk else '' %}
+          {% if raw in ['TSTORM', 'HURRICANE', 'TROPICAL_STORM'] %}
+            {% set pool = ['Rolling Thunder', 'Power Out'] if dark else ['Treeline Flash', 'Scared Dog', 'Rolling Thunder'] %}
           {% elif raw in ['RAIN', 'FLOOD'] %}
-            {% set ns.cl = 'Rain' %}
-          {% elif raw in ['TSTORM', 'HURRICANE', 'TROPICAL_STORM'] %}
-            {% set ns.cl = 'Storm' %}
+            {% set pool = ['Puddles' ~ night, 'Frog Hop' ~ night, 'Umbrella Dash' ~ night] + (['Rainy Window'] if dark else []) %}
           {% elif raw in ['SNOW', 'BLIZZARD'] %}
-            {% set ns.cl = 'Snow' %}
+            {% set pool = ['Tiny Snowman' ~ night, 'Snow Panic' ~ night] %}
           {% elif raw in ['SLEET', 'ICE', 'FREEZING_RAIN', 'FREEZING_DRIZZLE'] %}
-            {% set ns.cl = 'Sleet' %}
-          {% endif %}
-          {% set cl = ns.cl %}
-
-          {% if daypart == 'Away' %}
-            Away
-          {% elif daypart == 'Day' %}
-            Day - {{ cl }}
-          {% elif daypart == 'Early Morning' %}
-            {% if cl in ['Clear', 'Partly Cloudy', 'Rain', 'Snow'] %}
-              Early Morning - {{ cl }}
-            {% elif cl == 'Cloudy' %}
-              Early Morning - Partly Cloudy
-            {% elif cl in ['Storm', 'Sleet'] %}
-              Early Morning - Rain
-            {% else %}
-              Early Morning - Clear
-            {% endif %}
-          {% elif daypart == 'Evening' %}
-            {% if cl in ['Clear', 'Partly Cloudy', 'Rain', 'Storm'] %}
-              Evening - {{ cl }}
-            {% elif cl == 'Cloudy' %}
-              Evening - Partly Cloudy
-            {% elif cl in ['Snow', 'Sleet'] %}
-              Evening - Rain
-            {% else %}
-              Evening - Clear
-            {% endif %}
-          {% elif daypart == 'Late Evening' %}
-            {% if cl in ['Clear', 'Partly Cloudy', 'Rain'] %}
-              Late Evening - {{ cl }}
-            {% elif cl == 'Cloudy' %}
-              Late Evening - Partly Cloudy
-            {% elif cl in ['Storm', 'Snow', 'Sleet'] %}
-              Late Evening - Rain
-            {% else %}
-              Late Evening - Clear
-            {% endif %}
-          {% elif daypart == 'Night' %}
-            Night - {{ cl }}
+            {% set pool = ['Icicles' ~ night, 'Slider' ~ night] %}
+          {% elif raw == 'FOG' %}
+            {% set pool = ['Foggy Pines' ~ night, 'Headlights' ~ night] %}
+          {% elif raw in ['CLOUDY', 'SMOKE', 'DUST', 'EXCEPTIONAL'] %}
+            {% set pool = ['Night Lid', 'Lighthouse', 'Dog Signal'] if dark else ['Grey Lid', 'Sun Glow'] %}
+          {% elif raw == 'WINDY' %}
+            {% set pool = ['Moon Peek', 'Runaway Laundry', 'Flying Trampoline (Night)'] if dark
+               else ['Blown Leaves' ~ low, 'Runaway Hat' ~ low, 'Flying Trampoline' ~ low, 'Kite Day' ~ low] %}
+          {% elif raw == 'PARTLYCLOUDY' %}
+            {% set pool = ['Moon Peek', 'Counting Sheep', 'Sleepy Moon'] if dark
+               else ['Puffs' ~ low, 'Flock' ~ low, 'Cloud Shapes' ~ low, 'Kite Day' ~ low] %}
+          {% elif dark %}
+            {% set pool = ['Fireflies', 'Armadillo', 'Pine Owl', 'Shooting Star', 'Possum', 'Coyote', 'Trash Panda', 'Bats', 'UFO', 'Bigfoot'] %}
           {% else %}
-            Day - Clear
+            {% set pool = ['Balloon' ~ low, 'Wildflowers' ~ low, 'Hawk' ~ low, 'Lake Day' ~ low, 'Cardinal' ~ low, 'Longhorn' ~ low,
+               'Duck Parade' ~ low, 'Mow Day' ~ low, 'Freight Train' ~ low, 'T-Rex' ~ low] %}
           {% endif %}
+          {{ 'Away' if daypart == 'Away' else 'Scene - ' ~ pool[now().hour % (pool | length)] }}
 
     - action: mqtt.publish
       data:

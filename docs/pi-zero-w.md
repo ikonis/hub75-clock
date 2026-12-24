@@ -28,6 +28,26 @@ Use **Raspberry Pi OS Lite (32-bit, Bookworm)**. Do NOT use 64-bit on Pi Zero W.
 
 ---
 
+## Updating without the wait
+
+Building on the Zero takes very long. You can build on a faster machine and hand the Zero the finished program:
+
+```bash
+# on the Zero, with hub75_clock.new and hub75_clock.new.sha256 copied over
+PREBUILT=~/hub75_clock.new bash scripts/update-clock.sh
+```
+
+Make the checksum file on the build machine with `sha256sum hub75_clock.new > hub75_clock.new.sha256`. A 32-bit Pi 4 can build it: point `RGB_MATRIX_DIR` at a copy of the Zero's own LED library, and compile for ARMv6:
+
+```bash
+cmake -S clock-cpp -B /tmp/zero -DRGB_MATRIX_DIR=/path/to/zero/rpi-rgb-led-matrix \
+  -DCMAKE_CXX_FLAGS='-march=armv6+fp -mfpu=vfp -mfloat-abi=hard'
+cmake --build /tmp/zero
+readelf -A /tmp/zero/hub75_clock | grep CPU_arch   # must say v6
+```
+
+---
+
 ## Config Changes for Pi Zero W
 
 In `/etc/hub75-clock/config.yaml`:
@@ -50,6 +70,8 @@ Things that can still add load:
 
 - Receiving lots of MQTT messages (gate data, engineering mode)
 - Changing weather condition or theme inputs rapidly
+
+The pre-drawn scenes are light: they are stored as small changes from one picture to the next.
 
 For best performance on Zero W:
 - Keep `engineering_mode` off unless actively tuning

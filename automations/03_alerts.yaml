@@ -1,7 +1,9 @@
 # ============================================================================
 # HUB75 Clocks - NWS Weather Alerts
 # ============================================================================
-# Shows a scrolling red alert banner on the clock for severe weather warnings.
+# Shows a scrolling banner on the clock for severe weather warnings: white on red
+# for a tornado, black on amber for the rest. For alerts that should only roll by
+# once, see Weather Warnings in the README.
 # Requires the NWS Alerts custom integration from HACS:
 #   https://github.com/finity69x2/nws_alerts
 #
@@ -14,7 +16,7 @@
 #
 # Customize:
 #   sensor.nws_alerts        — your NWS alerts sensor entity
-#   YOUR_COUNTY_NAME         — filter to your county (e.g. "Smith")
+#   YOUR_COUNTY_NAME         — filter to your county (e.g. "Harris")
 #
 # Priority order (highest first):
 #   Tornado Warning > Hurricane Warning > Severe Thunderstorm Warning >
