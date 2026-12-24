@@ -282,6 +282,16 @@ They play by the system clock rather than by frames, so all clocks stay in step 
 
 Send the sky and weather to the config topic along with the theme: `{"theme": "Scene - Christmas", "sky": "dusk", "weather": "SNOW"}`. `sky` is `dawn`, `day`, `dusk` or `night`. `weather` is a condition name; an empty one means the condition from the weather topic. Without a `sky` it is day. A cast can have extra versions, chosen by name: `_rough` (sleet, storm, wind), `_snow` and `_night`.
 
+**Visitors.** A second cameo sends somebody across the scene about once a minute, picked at random:
+
+```json
+{ "name": "visitors", "clips": ["jet", "bee", "ufocow"] }
+```
+
+The clips are `VISITS` in `tools/scenes/scenes.js`, and `VISITORS` in the baker says who can turn up where. The pick follows the wall clock, so several clocks show the same visitor together.
+
+**Dark rooms.** At brightness 1 the panel can't show any colour channel below 113, at brightness 2 none below 57. Dim greys turn black, so scenes listed under `NIGHTS` in the baker also get a ` (Night)` version in colours that survive.
+
 **Things that shouldn't be public**, such as birthday names, go in `/etc/hub75-clock/private/scenes` and `/etc/hub75-clock/private/themes` on the clock. Every update copies them back over the installed files. Make them with `node tools/scenes/bake.js --private DIR`, where `DIR/names.json` holds the names.
 
 ---

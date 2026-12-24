@@ -685,7 +685,12 @@ const SHEEP = [['..WWWW....', '.WWWWWWFF.', 'WWWWWWWFKF', '.WWWWWWFF.', '..B...B
 const zzz = (t, x, y) => { for (let i = 0; i < 3; i++) { const a = mod(t * .22 + i / 3, 1); if (a < .92) text('s', Math.round(x + a * 9 + Math.sin(a * 7 + i)), Math.round(y - a * 11), [150, 200, 255], 'Z'); } };
 const WASH = [[['TT.TT', 'TTTTT', '.TTT.', '.TTT.', '.TTT.'], [255, 90, 90]], [['PPPP', 'PPPP', 'P..P', 'P..P', 'P..P'], [90, 150, 255]], [['WWWWW', 'WWWWW', '.W.W.'], [240, 240, 240]], [['SS.', 'SS.', 'SSS'], [120, 230, 120]]];
 const wash = (i, x, y, flip) => spr(WASH[i][0].map(r => r.replace(/[A-Z]/g, 'X')), x, y, { X: WASH[i][1] }, flip);
-const CATS = { sit: ['O..O..', 'OOOO..', 'GOGO..', 'OOOO.O', '.OOO.O', '.OOOOO'] };
+// A dog that sits and wags, seen from the side.
+const sitter = (t, x, y) => {
+  const wag = Math.floor(t * 5) % 2, O = [230, 150, 60];
+  spr(['..OOO...', '.BOOKO..', '.BOOOOOK', '.B.OOO..', '..OWWO..', '.OOWWO..', '.OOOOO..'], x, y, { O, B: [170, 90, 30], K: mod(t, 4) < .2 ? O : [40, 20, 60], W: [245, 240, 225] });
+  px(x, y + (wag ? 4 : 5), O); px(x - wag, y + (wag ? 3 : 4), O);
+};
 Object.assign(S, {
   sheep(t) {
     sky(...NIGHT); stars(t, 18, 77); moon(56, 11, 3); zzz(t, 3, 17);
@@ -717,9 +722,7 @@ Object.assign(S, {
       spr(['K.......KK..', 'K......KKKK.', 'K......KKKKK', 'KKKKKKKKK...', '.KKKKKKKK...', '.KKKKKKKK...', '.K.K..K.K...'], cx - 5, 11, { K: [0, 0, 0] });
     }
     [[0, 7], [7, 4], [13, 5], [26, 3], [34, 6], [42, 4], [50, 8], [58, 5]].forEach(([x, h], i) => { rect(x, 32 - h, 8, h, [54, 50, 128]); for (let j = 1; j < h; j += 2) for (let k = 1; k < 7; k += 2) if (hash(i * 9 + j * 5 + k) > .5) px(x + k, 32 - h + j, [255, 200, 80]); });
-    const wag = Math.floor(t * 5) % 2;
-    spr(['..OOO...', '.BOOKO..', '.BOOOOOK', '.B.OOO..', '..OWWO..', '.OOWWO..', '.OOOOO..'], 1, 18, { O: [230, 150, 60], B: [170, 90, 30], K: mod(t, 4) < .2 ? [230, 150, 60] : [40, 20, 60], W: [245, 240, 225] });
-    px(1, wag ? 22 : 23, [230, 150, 60]); px(wag ? 0 : 1, wag ? 21 : 22, [230, 150, 60]);
+    sitter(t, 1, 18);
   },
   laundry(t) {
     sky(...NIGHT); stars(t, 14, 99); moon(50, 13, 5); grass(t * 2.5, [0, 36, 14], [10, 120, 50], 31);
@@ -737,13 +740,13 @@ Object.assign(S, {
     guy(x - 26, 25, [240, 60, 60], Math.floor(t * 8) % 2, true);
     for (let i = 0; i < 4; i++) { const X = mod(t * (30 + i * 5) + hash(i) * 110, 110) - 20; rect(X, 11 + i * 5, 7, 1, N([130, 150, 185], [70, 80, 140])); }
   },
-  powerout(t) { // a candle, a cat and the storm outside
+  powerout(t) { // a candle, a dog and the storm outside
     rect(0, 7, W, 25, [0, 0, 0]); const s = strike(t, 7), k = s.k > .4;
     rect(19, 8, 27, 20, k ? [40, 44, 170] : [4, 4, 30]); for (let i = 0; i < 16; i++) { const y = 8 + mod(hash(i) * 20 + t * (24 + hash(i + 3) * 8), 20); px(20 + mod(hash(i + 7) * 25 - y * .2, 25), y, RAINC); }
     for (const x of [18, 32, 46]) rect(x, 7, 1, 22, [185, 120, 60]); for (const y of [7, 18, 28]) rect(18, y, 29, 1, [185, 120, 60]); rect(15, 29, 35, 1, [220, 150, 80]);
     const f = Math.sin(t * 9) + Math.sin(t * 5.3 + 1); for (let y = 12; y < 32; y++) for (let x = 46; x < 64; x++) { const d = Math.hypot(x - 55, (y - 19) * 1.1); if (d < 8 + f * .5 && d > 3 && (x + y) % 2) px(x, y, d < 5.5 ? [215, 130, 40] : [135, 50, 10]); }
     rect(54, 22, 3, 7, [245, 235, 210]); rect(52, 29, 7, 1, [190, 190, 190]); px(55, 21, [130, 90, 60]); px(55 + (f > 1 ? 1 : 0), 18, [255, 170, 40]); rect(54, 19, 3, 1, [255, 200, 60]); rect(54, 20, 3, 1, [255, 235, 140]);
-    const jump = s.a < .5 && s.bolt; spr(CATS.sit, 6, jump ? 21 : 23, { O: [255, 150, 50], G: mod(t, 5) < .2 ? [255, 150, 50] : [140, 255, 120] }); if (mod(t, 2) < 1) px(12, jump ? 23 : 25, [255, 150, 50]);
+    const jump = s.a < .5 && s.bolt; sitter(t, 5, jump ? 20 : 22);
   },
   cloudshapes(t) { // what does that one look like?
     sky(...DAY); sun(63, 7, 7, t); const A = [

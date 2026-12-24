@@ -12,3 +12,4 @@ dist/
 *.swp
 .git-credentials
 ROADMAP-personal.md
+.vscode/
